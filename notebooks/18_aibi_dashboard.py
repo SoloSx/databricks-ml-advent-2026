@@ -18,9 +18,13 @@ from databricks.sdk import WorkspaceClient
 from databricks.sdk.service import dashboards as d
 from databricks.sdk.service import iam
 
-# リポジトリを置いたワークスペースのパス。21日目でGit Foldersに移す
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 
 from taxi_demand import dashboard as dash
 

@@ -13,9 +13,13 @@ from importlib.metadata import version
 import mlflow
 from databricks.sdk import WorkspaceClient
 
-# リポジトリを置いたワークスペースのパス。サーバーレスでは作業ディレクトリが保証されないので絶対パスにする
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 
 EXPERIMENT_PATH = "/Shared/advent2026/demand-forecast"

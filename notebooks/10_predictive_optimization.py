@@ -6,9 +6,13 @@ import time
 import pandas as pd
 from pyspark.sql import functions as F
 
-# リポジトリを置いたワークスペースのパス。Git Foldersを扱う後日の記事で移す
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 
 from taxi_demand.maintenance import (  # noqa: E402

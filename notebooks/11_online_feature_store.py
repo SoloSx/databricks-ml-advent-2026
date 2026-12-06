@@ -10,9 +10,13 @@ dbutils.library.restartPython()
 import sys
 import time
 
-# リポジトリを置いたワークスペースのパス。Git Foldersを扱う後日の記事で移す
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 
 # 1日目と同じく、TLCの現地時刻をそのまま扱うため、セッションのタイムゾーンをUTCにする
 spark.conf.set("spark.sql.session.timeZone", "UTC")

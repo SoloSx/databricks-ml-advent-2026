@@ -2,8 +2,13 @@
 import json
 import sys
 
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 for name, default in {"source_commit_ts": "", "rows_changed": "0",
                       "online_wait_minutes": "45", "fail_task": ""}.items():
     dbutils.widgets.text(name, default)

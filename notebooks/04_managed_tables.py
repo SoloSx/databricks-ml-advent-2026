@@ -18,9 +18,13 @@ from databricks.feature_engineering import FeatureEngineeringClient
 from mlflow import MlflowClient
 from pyspark.sql import functions as F
 
-# リポジトリを置いたワークスペースのパス(1日目と同じ)。サーバーレスでは作業ディレクトリが保証されないので絶対パスにする
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 
 from taxi_demand.data import LABEL_COL  # noqa: E402

@@ -13,16 +13,14 @@ dbutils.widgets.dropdown("dry_run", "true", ["true", "false"])
 
 RUN_CELL = "\n# COMMAND ----------\n\n# MAGIC %run ./_bootstrap\n\n# COMMAND ----------\n\n"
 PATTERNS = [
-    # 1日目、2日目、9日目〜11日目、14日目、15日目、17日目〜20日目: ワークスペースの絶対パスを固定している
+    # 1日目、2日目、4日目、9日目〜11日目、14日目、15日目、17日目〜20日目: ワークスペースの絶対パスを固定している
     re.compile(
         r'(?:# リポジトリを置いた[^\n]*\n)?'
         r'REPO_ROOT = "/Workspace/[^"]+"[^\n]*\n'  # 行末のコメントも含める
         r'sys\.path\.append\(f"\{REPO_ROOT\}/src"\)\n'
     ),
-    # 3日目、12日目、13日目: 作業ディレクトリからの相対パス
+    # 12日目、13日目: 作業ディレクトリからの相対パス
     re.compile(r'SRC_DIR = os\.path\.abspath\("\.\./src"\)\nsys\.path\.append\(SRC_DIR\)\n'),
-    # 4日目: 作業ディレクトリからの相対パス
-    re.compile(r'sys\.path\.append\(os\.path\.abspath\("\.\./src"\)\)\n'),
 ]
 SKIP = {"_bootstrap", "21_patch_header", "21_source_info"}
 
