@@ -1,0 +1,10 @@
+reports/
+__pycache__/
+*.pyc
+.venv/
+.env
+.ipynb_checkpoints/
+# 25日目のTerraform
+.terraform/
+*.tfstate
+*.tfstate.*

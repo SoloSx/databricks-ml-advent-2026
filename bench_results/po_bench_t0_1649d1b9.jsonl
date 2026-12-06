@@ -1,0 +1,12 @@
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_on", "query": "training_set", "rep": "1", "client_ms": 2868, "n_rows": 1, "digest": "7ba3f734fe02a469"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_off", "query": "training_set", "rep": "1", "client_ms": 1646, "n_rows": 1, "digest": "7ba3f734fe02a469"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_on", "query": "zone_week", "rep": "1", "client_ms": 479, "n_rows": 167, "digest": "73b74883ae4ffd6e"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_off", "query": "zone_week", "rep": "1", "client_ms": 411, "n_rows": 167, "digest": "73b74883ae4ffd6e"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_off", "query": "training_set", "rep": "2", "client_ms": 1050, "n_rows": 1, "digest": "7ba3f734fe02a469"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_on", "query": "training_set", "rep": "2", "client_ms": 1038, "n_rows": 1, "digest": "7ba3f734fe02a469"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_off", "query": "zone_week", "rep": "2", "client_ms": 403, "n_rows": 167, "digest": "73b74883ae4ffd6e"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_on", "query": "zone_week", "rep": "2", "client_ms": 386, "n_rows": 167, "digest": "73b74883ae4ffd6e"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_on", "query": "training_set", "rep": "3", "client_ms": 1079, "n_rows": 1, "digest": "7ba3f734fe02a469"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_off", "query": "training_set", "rep": "3", "client_ms": 1125, "n_rows": 1, "digest": "7ba3f734fe02a469"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_on", "query": "zone_week", "rep": "3", "client_ms": 400, "n_rows": 167, "digest": "73b74883ae4ffd6e"}
+{"project": "advent2026", "day": "10", "bench": "po", "phase": "t0", "run_id": "1649d1b9", "table": "po_off", "query": "zone_week", "rep": "3", "client_ms": 418, "n_rows": 167, "digest": "73b74883ae4ffd6e"}
