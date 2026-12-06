@@ -72,7 +72,7 @@ def expected_fingerprint(commit: str) -> str:
 
 
 def report(w: WorkspaceClient, run_id: int) -> None:
-    run = w.jobs.get_run(run_id=run_id, include_resolved_values=True)
+    run = w.jobs.get_run(run_id=run_id)
     # ジョブの実行のgit_sourceが空で、タスクの実行のgit_sourceにだけ使ったコミットが入ることがある(つまずき2)
     found = [s for s in [run.git_source, *(t.git_source for t in run.tasks or [])] if s and s.git_snapshot]
     gs = found[0] if found else None
@@ -93,8 +93,9 @@ def report(w: WorkspaceClient, run_id: int) -> None:
             "result": demand_job._state(t.state),
             "task_used_commit": snapshot.used_commit if snapshot else None,
         })
-        if t.task_key == "evaluate" and t.resolved_values and t.resolved_values.notebook_task:
-            train_run_id = (t.resolved_values.notebook_task.base_parameters or {}).get("train_run_id")
+        if t.task_key == "train" and t.state and t.state.result_state == j.RunResultState.SUCCESS:
+            output = w.jobs.get_run_output(run_id=t.run_id).notebook_output  # trainの終了値(14日目)
+            train_run_id = json.loads(output.result).get("train_run_id") if output and output.result else None
         if t.task_key == SOURCE_INFO and t.state and t.state.result_state == j.RunResultState.SUCCESS:
             output = w.jobs.get_run_output(run_id=t.run_id).notebook_output
             info = json.loads(output.result) if output and output.result else {}
