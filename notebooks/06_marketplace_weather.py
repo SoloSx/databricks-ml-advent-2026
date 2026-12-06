@@ -119,7 +119,7 @@ display(coverage)
 
 # COMMAND ----------
 
-# Step.4: advent2026.raw.weather_hourlyに整形する
+# Step.1: advent2026.raw.weather_hourlyに整形する
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
@@ -315,7 +315,7 @@ display(spark.sql(f"SHOW GRANTS ON CATALOG {SHARED_CATALOG}"))
 
 # COMMAND ----------
 
-# Step.6: 気象の特徴量を加えて学習し、実験に記録する
+# Step.4: 気象の特徴量を加えて学習し、実験に記録する
 import mlflow
 import numpy as np
 import xgboost as xgb
@@ -400,7 +400,7 @@ weather_version = spark.sql(f"DESCRIBE HISTORY {WEATHER_TABLE} LIMIT 1").first()
 
 
 def log_metrics(prefix: str, df: pd.DataFrame, pred: np.ndarray) -> dict:
-    # 2日目のrunと同じ指標名(val_mae、test_maeなど)にそろえる
+    # 2日目のrunと同じ評価指標名(val_mae、test_maeなど)にそろえる
     y = df["label"].to_numpy(dtype=float)
     err = np.abs(y - pred)
     rainy = (df["eval_precip_mm"] > 0).to_numpy()
