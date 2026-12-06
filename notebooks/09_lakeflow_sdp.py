@@ -14,9 +14,13 @@ from databricks.sdk import WorkspaceClient
 from databricks.sdk.service import pipelines as p
 from pyspark.sql import functions as F
 
-# リポジトリを置いたワークスペースのパス(1日目と同じ)
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 
 # TLCの現地時刻をそのまま扱うため、1日目と同じくUTCにする
 spark.conf.set("spark.sql.session.timeZone", "UTC")

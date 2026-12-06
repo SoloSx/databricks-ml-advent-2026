@@ -47,8 +47,13 @@ from psycopg import sql
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
-SRC_DIR = os.path.abspath("../src")
-sys.path.append(SRC_DIR)
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 
 from taxi_demand.data import LABEL_COL
 from taxi_demand.demand_client import DemandClient

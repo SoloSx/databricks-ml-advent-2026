@@ -9,8 +9,13 @@ from pathlib import Path
 
 import psycopg
 
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 
 # replay.pyはtaxi_demand.ops_dbのconnectをimportするので、ワークスペースには8日目の版のops_db.pyを置く
 from taxi_demand.replay import insert_window, load_month

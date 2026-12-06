@@ -2,8 +2,13 @@
 import json
 import sys
 
-REPO_ROOT = "/Workspace/Users/<user-name>/databricks-ml-advent-2026"
-sys.path.append(f"{REPO_ROOT}/src")
+
+# COMMAND ----------
+
+# MAGIC %run ./_bootstrap
+
+# COMMAND ----------
+
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 for name, default in {"as_of": "", "replay_start": "2025-06-01 00:00:00",
                       "job_run_id": "", "fail_task": ""}.items():
