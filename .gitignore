@@ -4,7 +4,7 @@ __pycache__/
 .venv/
 .env
 .ipynb_checkpoints/
-# 25日目のTerraform
+# Terraformの作業ディレクトリと状態ファイル
 .terraform/
 *.tfstate
 *.tfstate.*
