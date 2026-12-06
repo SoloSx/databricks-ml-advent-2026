@@ -24,8 +24,9 @@ info = {
 job_run_id = dbutils.widgets.get("job_run_id").strip()
 if job_run_id:
     run = WorkspaceClient().jobs.get_run(run_id=int(job_run_id))
-    snapshot = run.git_source.git_snapshot if run.git_source else None
-    info["used_commit"] = snapshot.used_commit if snapshot else None
+    # ジョブの実行のgit_sourceが空のときは、タスクの実行のgit_sourceを見る(つまずき2)
+    found = [s for s in [run.git_source, *(t.git_source for t in run.tasks or [])] if s and s.git_snapshot]
+    info["used_commit"] = found[0].git_snapshot.used_commit if found else None
 print(json.dumps(info, ensure_ascii=False, indent=2))
 
 # COMMAND ----------

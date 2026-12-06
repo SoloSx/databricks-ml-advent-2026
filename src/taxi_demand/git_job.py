@@ -25,7 +25,7 @@ def source_info_task(git: bool) -> j.Task:
     return j.Task(
         task_key=SOURCE_INFO,
         notebook_task=j.NotebookTask(
-            notebook_path=path,  # TODO(確認): Gitソースで拡張子.pyが必要か(ドキュメントのUIの例は拡張子付き)
+            notebook_path=path,  # Gitソースでは拡張子.pyを付けた(付けない形は試していない)
             source=j.Source.GIT if git else j.Source.WORKSPACE,
             base_parameters={"job_run_id": "{{job.run_id}}"},
         ),
@@ -73,8 +73,10 @@ def expected_fingerprint(commit: str) -> str:
 
 def report(w: WorkspaceClient, run_id: int) -> None:
     run = w.jobs.get_run(run_id=run_id, include_resolved_values=True)
-    gs = run.git_source
-    used = gs.git_snapshot.used_commit if gs and gs.git_snapshot else None
+    # ジョブの実行のgit_sourceが空で、タスクの実行のgit_sourceにだけ使ったコミットが入ることがある(つまずき2)
+    found = [s for s in [run.git_source, *(t.git_source for t in run.tasks or [])] if s and s.git_snapshot]
+    gs = found[0] if found else None
+    used = gs.git_snapshot.used_commit if gs else None
     summary = {
         "run_id": run.run_id,
         "result": demand_job._state(run.state),
@@ -89,7 +91,6 @@ def report(w: WorkspaceClient, run_id: int) -> None:
         summary["tasks"].append({
             "task_key": t.task_key,
             "result": demand_job._state(t.state),
-            # TODO(確認): タスクのgit_sourceにもスナップショットが入るか
             "task_used_commit": snapshot.used_commit if snapshot else None,
         })
         if t.task_key == "evaluate" and t.resolved_values and t.resolved_values.notebook_task:
