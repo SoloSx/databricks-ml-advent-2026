@@ -14,7 +14,7 @@ from taxi_demand.grid import HISTORY, ZONE_MAX, ZONE_MIN, period_hours
 
 
 class WindowData:
-    """グリッドをGPUに置き、(ゾーン, 時刻)の組から入力と正解を切り出す。"""
+    """グリッドをdeviceのメモリに置き、(ゾーン, 時刻)の組から入力と正解を切り出す。"""
 
     def __init__(self, grid: np.ndarray, hours: pd.DatetimeIndex, device: str):
         self.hours, self.device = hours, device
@@ -141,10 +141,13 @@ def train(model: DemandNet, data: WindowData, cfg: TrainConfig, checkpoint_path:
     }
 
 
-def gpu_utilization(client, run_id: str, start_ms: int, end_ms: int) -> dict:
-    """学習ループのあいだにMLflowが記録したGPUのシステムメトリクスの平均と最大。"""
+SYSTEM_METRICS = ("system/cpu_utilization_percentage", "system/system_memory_usage_megabytes")
+
+
+def system_metrics_summary(client, run_id: str, start_ms: int, end_ms: int) -> dict:
+    """学習ループのあいだにMLflowが記録したCPUの使用率とメモリの使用量の平均と最大。"""
     out = {}
-    for key in sorted(k for k in client.get_run(run_id).data.metrics if k.startswith("system/gpu")):
+    for key in SYSTEM_METRICS:
         values = [m.value for m in client.get_metric_history(run_id, key) if start_ms <= m.timestamp <= end_ms]
         if values:
             out[key] = {"n": len(values), "mean": round(float(np.mean(values)), 1), "max": round(float(np.max(values)), 1)}
