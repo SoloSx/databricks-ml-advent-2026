@@ -3,5 +3,5 @@ databricks-connect==18.3.*
 databricks-sdk==0.171.0
 databricks-feature-engineering==0.18.4
 xgboost==3.2.0
-scikit-learn==1.7.2
+scikit-learn==1.7.2  # XGBRegressorが使う。版はサーバーレスの環境に合わせる
 pytest==8.4.2

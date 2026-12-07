@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -142,14 +143,20 @@ CHECKS: dict[str, Callable[[SparkSession], object]] = {
 }
 
 
+def _reason(e: Exception) -> str:
+    """失敗の理由の1行。PythonExceptionはメッセージの1行目が空で、UDFの中の例外は後ろの行に出るので、例外の名前で始まる行を優先する。"""
+    lines = [line.strip() for line in str(e).splitlines() if line.strip()]
+    errors = [line for line in lines if re.match(r"^\w+(Error|Exception): ", line)]
+    return (errors[-1] if errors else lines[0] if lines else "")[:300]
+
+
 def run_checks(spark: SparkSession) -> list[dict]:
     results = []
     for name, check in CHECKS.items():
         try:
             results.append({"check": name, "ok": True, "value": check(spark)})
         except Exception as e:  # 失敗の理由を残して次のチェックへ進む
-            first_line = str(e).splitlines()[0][:300] if str(e) else ""
-            results.append({"check": name, "ok": False, "error": type(e).__name__, "message": first_line})
+            results.append({"check": name, "ok": False, "error": type(e).__name__, "message": _reason(e)})
     return results
 
 
