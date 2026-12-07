@@ -136,10 +136,11 @@ CHECKS: dict[str, Callable[[SparkSession], object]] = {
     "dbutils_fs": check_dbutils_fs,
     "fe_build_features": check_fe_build_features,
     "fe_get_feature": check_fe_get_feature,
-    "fe_create_training_set": check_fe_create_training_set,
     "udf_environment": check_udf_environment,
     "udf_imports_taxi_demand": check_udf_imports_taxi_demand,
     "mlflow_search": check_mlflow_search,
+    # サーバーレスのノートブックでは、これのあとでSparkのセッションが使えなくなったので最後に置く
+    "fe_create_training_set": check_fe_create_training_set,
 }
 
 

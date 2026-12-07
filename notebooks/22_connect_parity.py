@@ -27,10 +27,9 @@ print(dumps(result))
 
 from taxi_demand.connect_probe import NOTEBOOK_PROBE_RESULT, cleanup, run_checks
 
-try:
-    probe = run_checks(spark)
-finally:
-    cleanup(spark)
+probe = run_checks(spark)
 with open(NOTEBOOK_PROBE_RESULT, "w") as f:
     f.write(dumps(probe))
 print(dumps(probe))
+# 確認の途中でSparkのセッションが使えなくなると、ここで失敗する。そのときはSQL warehouseで消す
+cleanup(spark)
