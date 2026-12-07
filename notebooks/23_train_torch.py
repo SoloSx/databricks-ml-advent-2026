@@ -86,7 +86,7 @@ with mlflow.start_run(run_name="torch-demandnet", tags=tags, log_system_metrics=
         signature=signature,
         input_example=x_example,
         code_paths=[f"{SRC_DIR}/taxi_demand"],
-        registered_model_name=MODEL_NAME if REGISTER else None,  # TODO(確認): mlflow-skinnyのままで記録と登録ができるか。依存関係にtorch==2.12.0+cpuが入るか
+        registered_model_name=MODEL_NAME if REGISTER else None,
     )
 
 model_version = None
