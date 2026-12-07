@@ -26,6 +26,7 @@ print(dumps(result))
 # COMMAND ----------
 
 from taxi_demand.connect_probe import NOTEBOOK_PROBE_RESULT, cleanup, run_checks
+from taxi_demand.session import dumps
 
 probe = run_checks(spark)
 with open(NOTEBOOK_PROBE_RESULT, "w") as f:
