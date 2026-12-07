@@ -1,0 +1,34 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Unit Tests (on Databricks)",
+      "type": "debugpy",
+      "databricks": true,
+      "request": "launch",
+      "program": "${file}",
+      "args": ["."],
+      "env": {},
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "Debug File (Databricks Connect)",
+      "type": "debugpy",
+      "databricks": true,
+      "request": "launch",
+      "program": "${file}",
+      "env": {"PYTHONPATH": "${workspaceFolder}/src"},
+      "console": "integratedTerminal"
+    },
+    {
+      // TODO(確認): purposeにdebug-testを付けた構成でも"databricks": trueが効くか
+      "name": "Debug Tests (Databricks Connect)",
+      "type": "debugpy",
+      "databricks": true,
+      "request": "launch",
+      "purpose": ["debug-test"],
+      "env": {"PYTHONPATH": "${workspaceFolder}/src"},
+      "console": "integratedTerminal"
+    }
+  ]
+}
