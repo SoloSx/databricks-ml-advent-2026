@@ -70,7 +70,6 @@ display(pd.DataFrame([table_layout(spark, t) for t in (BENCH_ON, BENCH_OFF)]))
 spark.sql(f"ALTER TABLE {BENCH_ON} ENABLE PREDICTIVE OPTIMIZATION")
 spark.sql(f"VACUUM {BENCH_ON}")
 print("enabled_at(UTC):", spark.sql("SELECT current_timestamp()").first()[0])
-# TODO(確認): 有効にした後に保持期間を縮めた場合も、Predictive OptimizationのVACUUMが新しい保持期間を使うか
 spark.sql(f"""
 ALTER TABLE {BENCH_ON}
 SET TBLPROPERTIES ('delta.deletedFileRetentionDuration' = 'interval 1 day')
@@ -88,7 +87,7 @@ except Exception as e:  # Databricks Runtime 18 LTSより前などで取れな�
     print("predictive_optimization_evaluations:", type(e).__name__, str(e)[:200])
 
 # 有効にした時刻は、Step.7で実行したVACUUMの履歴から取る。取れない場合はENABLED_ATを使う
-# TODO(確認): DESCRIBE HISTORYでのVACUUMの操作名(VACUUM START、VACUUM ENDなど)
+# VACUUMは、DESCRIBE HISTORYにVACUUM STARTとVACUUM ENDの2つの操作として残る
 ENABLED_AT = None  # Step.7で表示された時刻を"YYYY-MM-DD hh:mm:ss"の形の文字列で入れる
 enabled_at = (
     spark.sql(f"DESCRIBE HISTORY {BENCH_ON}")
@@ -142,23 +141,20 @@ ORDER BY query, table_key, phase
 
 # COMMAND ----------
 
-# pricing.effective_listは定価と販促価格を反映した単価で、defaultのキーを持つ
+# 金額は出さず、DBUを日別に集計する。テーブルの列と使用ポリシーのタグに値が入るかも見る
 display(spark.sql("""
-SELECT u.usage_date, u.sku_name, p.currency_code,
-       u.usage_metadata.uc_table_catalog AS catalog_name,
-       u.usage_metadata.uc_table_schema AS schema_name,
-       u.usage_metadata.uc_table_name AS table_name,
-       SUM(u.usage_quantity) AS dbu,
-       SUM(u.usage_quantity * p.pricing.effective_list.default) AS list_cost
-FROM system.billing.usage AS u
-LEFT JOIN system.billing.list_prices AS p
-  ON u.sku_name = p.sku_name AND u.cloud = p.cloud AND u.usage_unit = p.usage_unit
- AND u.usage_end_time >= p.price_start_time
- AND (p.price_end_time IS NULL OR u.usage_end_time < p.price_end_time)
-WHERE u.billing_origin_product = 'PREDICTIVE_OPTIMIZATION'
-  AND u.usage_date >= DATE '2026-12-01'
+SELECT usage_date, sku_name,
+       usage_metadata.uc_table_catalog AS catalog_name,
+       usage_metadata.uc_table_schema AS schema_name,
+       usage_metadata.uc_table_name AS table_name,
+       custom_tags['project'] AS tag_project,
+       custom_tags['day'] AS tag_day,
+       SUM(usage_quantity) AS dbu
+FROM system.billing.usage
+WHERE billing_origin_product = 'PREDICTIVE_OPTIMIZATION'
+  AND usage_date >= DATE '2026-12-01'
 GROUP BY ALL
-ORDER BY u.usage_date, catalog_name, schema_name, table_name
+ORDER BY usage_date, catalog_name, schema_name, table_name
 """))
 
 # COMMAND ----------
