@@ -95,7 +95,7 @@ def history_by_operation(spark: SparkSession, table: str) -> DataFrame:
 
 def po_evaluations(spark: SparkSession, table: str) -> dict | None:
     """predictive_optimization_evaluationsを返す。Databricks Runtime 18 LTS以上で、有効なマネージドテーブルだけ。"""
-    # TODO(確認): DESCRIBE TABLEのリファレンスは「Databricks Runtime 18 and above」と書いており、Predictive Optimizationのページの「18 LTS」と食い違う
+    # ドキュメントでは「Databricks Runtime 18 LTS以上」と「18以上」の2つの書き方がある。サーバーレスの環境バージョン6では取れた
     raw = spark.sql(f"DESCRIBE TABLE EXTENDED {table} AS JSON").first()[0]
     return json.loads(raw).get("predictive_optimization_evaluations")
 
