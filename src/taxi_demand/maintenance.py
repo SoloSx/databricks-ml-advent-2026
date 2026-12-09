@@ -107,7 +107,6 @@ def create_bench_tables(spark: SparkSession) -> None:
         spark.sql(BENCH_DDL.format(table=table, cluster_by=cluster_by))
         spark.sql(f"ALTER TABLE {table} DISABLE PREDICTIVE OPTIMIZATION")
     # 新しいテーブルに自動アップグレードで付く自動のリキッドクラスタリングを外す
-    # TODO(確認): クラスタリングが付いていないテーブルにCLUSTER BY NONEを実行したときの挙動
     spark.sql(f"ALTER TABLE {BENCH_OFF} CLUSTER BY NONE")
 
 
