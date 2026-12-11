@@ -261,3 +261,45 @@ def load_yellow_trips_from_volume(spark: SparkSession, months: list[str]) -> Non
         "COMMENT 'TLCのYellow Taxiの乗車記録(取り込んだまま)'"
     )
     read_yellow_trips_from_volume(spark, months).write.mode("append").saveAsTable(TRIPS_TABLE)
+
+
+def zone_hour_grid(
+    spark: SparkSession,
+    trips: DataFrame,
+    start: str,
+    end: str,
+    zone_min: int = ZONE_MIN,
+    zone_max: int = ZONE_MAX,
+) -> DataFrame:
+    """build_zone_hourly_demandと同じ条件で、[start, end)の各1時間とゾーンの組み合わせごとの乗車数を返す(22日目)。
+
+    テーブルに書かないので、小さな入力で単体テストできる。
+    """
+    zones = spark.range(zone_min, zone_max + 1).select(F.col("id").cast("int").alias("zone_id"))
+    hours = spark.range(1).select(
+        F.explode(
+            F.expr(f"sequence(TIMESTAMP '{start}', TIMESTAMP '{end}' - INTERVAL 1 HOUR, INTERVAL 1 HOUR)")
+        ).alias("pickup_hour")
+    )
+    counts = (
+        trips.where(
+            (F.date_format("tpep_pickup_datetime", "yyyy-MM") == F.col("source_month"))
+            & (F.col("trip_distance") >= 0)
+            & (F.col("tpep_pickup_datetime") <= F.col("tpep_dropoff_datetime"))
+            & F.col("PULocationID").between(zone_min, zone_max)
+        )
+        .groupBy(
+            F.col("PULocationID").cast("int").alias("zone_id"),
+            F.date_trunc("HOUR", "tpep_pickup_datetime").alias("pickup_hour"),
+        )
+        .agg(F.count(F.lit(1)).alias("n_trips"))
+    )
+    return (
+        zones.crossJoin(hours)
+        .join(counts, ["zone_id", "pickup_hour"], "left")
+        .select(
+            "zone_id",
+            "pickup_hour",
+            F.coalesce(F.col("n_trips"), F.lit(0)).cast("int").alias("pickup_count"),
+        )
+    )

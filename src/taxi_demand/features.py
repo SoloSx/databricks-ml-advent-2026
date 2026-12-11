@@ -164,3 +164,18 @@ def get_or_register_target_hour(fe: FeatureEngineeringClient) -> Feature:
         return fe.register_feature(
             feature=build_target_hour_feature(), catalog_name=CATALOG, schema_name=SCHEMA
         )
+
+
+def reference_features(demand: DataFrame) -> DataFrame:
+    """build_reference_featuresと同じ計算を、渡したゾーン×1時間のDataFrameに対して行う(22日目)。
+
+    ゾーンごとに1時間の抜けがないことを前提に、行の位置でウィンドウを表す。
+    ウィンドウの長さに満たない先頭の行は、ある行だけで平均する(Feature Viewsの扱いとは確かめていない)。
+    """
+    w = Window.partitionBy("zone_id").orderBy("pickup_hour")
+    return (
+        demand.withColumn("pickups_1h", F.lag("pickup_count", 1).over(w))
+        .withColumn("pickups_avg_24h", F.avg("pickup_count").over(w.rowsBetween(-24, -1)))
+        .withColumn("pickups_avg_168h", F.avg("pickup_count").over(w.rowsBetween(-168, -1)))
+        .withColumn("pickups_same_hour_1w", F.lag("pickup_count", 168).over(w))
+    )
