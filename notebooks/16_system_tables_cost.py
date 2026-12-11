@@ -135,13 +135,15 @@ parts.append(
 MANUAL_RESOURCE_IDS = [
     # 14日目のpublish_onlineのために作り直したオンラインストア(消してあり、タグも付いていない)
     ("<14日目に作り直したストアのproject_id>", "advent2026-online", "lakebase_project", "14", "Online Feature Store"),
+    # 14日目にマテリアライズを作り直したときに、もう一度作り直したオンラインストア(同上)
+    ("<14日目に2回目に作り直したストアのproject_id>", "advent2026-online", "lakebase_project", "14", "Online Feature Store"),
 ]
 sdk_rows = list(MANUAL_RESOURCE_IDS)
 
 for kind, name, day, feature in RESOURCES:
     if kind == "table":
         table_info = w.tables.get(full_name=name)
-        # TODO(確認): TableInfo.table_idがusage_metadata.table_idと同じ値か
+        # TableInfo.table_idは、Data Profilingの使用量のusage_metadata.table_idと同じ値が入る
         sdk_rows.append((table_info.table_id, name, kind, day, feature))
 
 parts.append(spark.createDataFrame(sdk_rows, RESOURCE_SCHEMA))
@@ -252,7 +254,7 @@ display(daily.orderBy("usage_date", "day", "feature"))
 # COMMAND ----------
 
 # REPLACE WHEREの述語に書ける関数は限られ、CASTは含まれないので、比較演算子だけで書く
-# TODO(確認): REPLACE WHEREの述語にパラメータマーカーを使えるか(使えなければ日付を文字列で埋め込む)
+# REPLACE WHEREの述語のパラメータマーカーは、サーバーレスの環境バージョン6で使えた
 run_sql("""
 INSERT INTO advent2026.ops.cost_daily
 REPLACE WHERE usage_date >= :start_date AND usage_date <= :end_date
@@ -361,6 +363,7 @@ runs AS (
   JOIN demand_job j ON t.job_id = j.job_id
   WHERE t.workspace_id = :workspace_id
     AND t.period_start_time >= CAST(:start_date AS TIMESTAMP)
+    AND t.period_start_time < CAST(:end_date AS TIMESTAMP) + INTERVAL 1 DAY
   GROUP BY t.run_id
 ),
 run_usage AS (
