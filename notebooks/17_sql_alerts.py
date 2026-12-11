@@ -109,8 +109,8 @@ print("cron", shortest)
 print("評価の時刻", [t.isoformat() for t in evaluated])
 print("間隔(秒)", intervals)
 
-# 検証3と4は5分ごとの評価で行う
-alerts.set_schedule(w, target_id, TEST_CRON)
+# 検証3と4は5分ごとの評価で行う(戻り値は通知先のメールを含むので、セルの出力に出さない)
+_ = alerts.set_schedule(w, target_id, TEST_CRON)
 
 # COMMAND ----------
 
@@ -167,33 +167,18 @@ display(cycles)
 
 # COMMAND ----------
 
-# メールの受信時刻(UTC)をヘッダから写し、datetime(年, 月, 日, 時, 分, 秒, tzinfo=timezone.utc)の形で入れる
-# (文字列のままだとseconds()で引き算できない)。届かなかったものはNoneのままにする
-EMAIL_RECEIVED = {
-    ("advent2026-freshness", "TRIGGERED"): None,  # TODO(検証): 受信時刻を入れる
-    ("advent2026-freshness", "OK"): None,  # TODO(検証): 受信時刻を入れる
-    ("advent2026-mae", "TRIGGERED"): None,  # TODO(検証): 受信時刻を入れる
-    ("advent2026-mae", "OK"): None,  # TODO(検証): 受信時刻を入れる
-    ("advent2026-cost", "TRIGGERED"): None,  # TODO(検証): 受信時刻を入れる
-    ("advent2026-cost", "OK"): None,  # notify_on_ok=Falseなので届かない想定
-}
-
-
 def seconds(a, b):
     return None if a is None or b is None else (b - a).total_seconds()
 
 
 latency = []
 for row in cycle_rows:
-    mail_trig = EMAIL_RECEIVED[(row["alert"], "TRIGGERED")]
-    mail_ok = EMAIL_RECEIVED[(row["alert"], "OK")]
     latency.append({
         "alert": row["alert"],
         "forced_to_evaluated_s": seconds(row["forced_at"], row["triggered_evaluated_at"]),
         "fire_to_evaluated_s": seconds(row["fire_after_forced"], row["triggered_evaluated_at"]),
-        "evaluated_to_mail_s": seconds(row["triggered_evaluated_at"], mail_trig),
         "released_to_evaluated_s": seconds(row["released_at"], row["ok_evaluated_at"]),
-        "ok_evaluated_to_mail_s": seconds(row["ok_evaluated_at"], mail_ok),
+        "ok_fire_to_evaluated_s": seconds(row["fire_after_released"], row["ok_evaluated_at"]),
     })
 display(pd.DataFrame(latency))
 

@@ -12,7 +12,7 @@ from databricks.sdk.service import sql as sql_service
 
 SQL_DIR = Path(__file__).parent / "sql"
 WAREHOUSE_NAME = "advent2026-wh"
-# TODO(確認): parent_pathに/Workspaceの接頭辞が要るか(APIの例は/Users/<user-email>の形)
+# /Workspaceを付けずに送ってよい。get_alertでは/Workspace/Shared/advent2026/alertsの形で返る
 PARENT_PATH = "/Shared/advent2026/alerts"
 TIMEZONE_ID = "UTC"
 
@@ -21,8 +21,9 @@ CRON_HOURLY_AT_50 = "0 50 * * * ?"
 # system.billing.usageの記録は通常12時間以内に入るので、前日が終わって12時間後に評価する
 CRON_DAILY_AT_12 = "0 0 12 * * ?"
 
-# 前日のDBU使用量のしきい値。16日目の検証2で出した、使用の日付ごとのDBUを見て決める
-DAILY_DBU_LIMIT: float | None = None  # TODO(検証): 16日目の使用の日付ごとのDBUを見て値を入れる
+# 前日のDBU使用量のしきい値。16日目で集計した使用の日付ごとのDBUのうち、検証が少なかった
+# 2026-12-01〜04の最大(12.54)の約1.5倍を丸めた。多くの日の検証を流した2026-12-05(129.41)だけが超える
+DAILY_DBU_LIMIT: float | None = 20.0
 
 Op = sql_service.ComparisonOperator
 State = sql_service.AlertEvaluationState
@@ -41,10 +42,8 @@ def static_value(value: float) -> sql_service.AlertV2Operand:
     return sql_service.AlertV2Operand(value=sql_service.AlertV2OperandValue(double_value=value))
 
 
-def column_value(name: str, display: str) -> sql_service.AlertV2Operand:
-    return sql_service.AlertV2Operand(
-        column=sql_service.AlertV2OperandColumn(name=name, display=display)
-    )
+def column_value(name: str) -> sql_service.AlertV2Operand:
+    return sql_service.AlertV2Operand(column=sql_service.AlertV2OperandColumn(name=name))
 
 
 @dataclass(frozen=True)
@@ -52,7 +51,6 @@ class AlertSpec:
     name: str
     sql_file: str
     source_column: str
-    source_display: str
     operator: sql_service.ComparisonOperator
     threshold: sql_service.AlertV2Operand
     cron: str
@@ -69,7 +67,6 @@ FRESHNESS = AlertSpec(
     name="advent2026-freshness",
     sql_file="alert_freshness.sql",
     source_column="missing_hours",
-    source_display="予測が足りない時間数",
     operator=Op.GREATER_THAN,
     threshold=static_value(0),
     cron=CRON_HOURLY_AT_50,
@@ -83,9 +80,8 @@ MAE = AlertSpec(
     name="advent2026-mae",
     sql_file="alert_mae.sql",
     source_column="mae",
-    source_display="直近24時間のMAE",
     operator=Op.GREATER_THAN,
-    threshold=column_value("mae_limit", "検証期間のMAEの1.5倍"),
+    threshold=column_value("mae_limit"),
     cron=CRON_HOURLY_AT_50,
     notify_on_ok=True,
     empty_result_state=State.TRIGGERED,  # 実績つきの予測が1件もないときも知らせる
@@ -97,7 +93,6 @@ COST = AlertSpec(
     name="advent2026-cost",
     sql_file="alert_cost.sql",
     source_column="daily_dbu",
-    source_display="前日のDBU使用量",
     operator=Op.GREATER_THAN,
     threshold=static_value(DAILY_DBU_LIMIT),
     cron=CRON_DAILY_AT_12,
@@ -118,7 +113,9 @@ def find_warehouse_id(w: WorkspaceClient, name: str = WAREHOUSE_NAME) -> str:
 
 def build_evaluation(spec: AlertSpec, email: str) -> sql_service.AlertV2Evaluation:
     return sql_service.AlertV2Evaluation(
-        source=sql_service.AlertV2OperandColumn(name=spec.source_column, display=spec.source_display),
+        # displayは付けない。列名と違うdisplayを付けると、評価のクエリで列がdisplayの名前に付け替えられ、
+        # 評価の状態がempty_result_state(結果が空のときの状態)と同じになった
+        source=sql_service.AlertV2OperandColumn(name=spec.source_column),
         comparison_operator=spec.operator,
         threshold=spec.threshold,
         empty_result_state=spec.empty_result_state,
@@ -170,7 +167,7 @@ def upsert_alert(w: WorkspaceClient, spec: AlertSpec, warehouse_id: str, email: 
 
 
 def _update(w: WorkspaceClient, alert: sql_service.AlertV2, update_mask: str) -> sql_service.AlertV2:
-    # TODO(確認): get_alertで得た出力専用の項目(evaluation.stateやlast_evaluated_atなど)を含めて送っても無視されるか
+    # get_alertで得た出力専用の項目(evaluation.stateやlast_evaluated_atなど)を含めて送っても、エラーにならない
     # update_maskには"schedule.pause_status"のような入れ子の項目名も書けるが、ここでは最上位の項目で丸ごと置き換える
     alert.parent_path = None
     return w.alerts_v2.update_alert(id=alert.id, alert=alert, update_mask=update_mask)

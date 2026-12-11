@@ -1,5 +1,5 @@
 -- advent2026-cost: 前日(UTC)の連載全体のDBU使用量
--- TODO(確認): SQL warehouseのセッションのタイムゾーンの既定がUTCか(current_date()の日付が変わる)
+-- current_date()はセッションのタイムゾーンの日付。SQL warehouseの既定のタイムゾーンはUTC(Etc/UTC)
 WITH target AS (
   SELECT date_sub(current_date(), 1) AS usage_date
 ),
