@@ -16,7 +16,7 @@ from importlib.metadata import version as pkg_version
 
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.service import dashboards as d
-from databricks.sdk.service import iam
+from databricks.sdk.service import sql as dbsql
 
 
 # COMMAND ----------
@@ -29,10 +29,8 @@ from databricks.sdk.service import iam
 from taxi_demand import dashboard as dash
 
 WAREHOUSE_NAME = "advent2026-wh"
-PARENT_PATH = "/Shared/advent2026"  # TODO(確認): parent_pathに/Workspaceを付けるか
+PARENT_PATH = "/Shared/advent2026"  # /Workspaceを付けずに渡せた(返るpathにも/Workspaceは付かない)
 LVDASH_PATH = f"{REPO_ROOT}/dashboards/advent2026_demand_monitor.lvdash.json"
-READERS = "advent2026-readers"
-READER_USER = "<reader-user-name>"  # advent2026-readersに入れた検証用のユーザー
 
 # 15日目と同じく、CAST(pickup_hour AS DATE)の日付の区切りをUTCにそろえる
 spark.conf.set("spark.sql.session.timeZone", "UTC")
@@ -77,7 +75,7 @@ display(spark.sql(f"""
 # COMMAND ----------
 
 body = dash.serialized_dashboard()
-# TODO(確認): .lvdash.jsonの名前でワークスペースのファイルシステムに書いたものが、ファイルとダッシュボードのどちらになるか
+# .lvdash.jsonの名前で書くと、ワークスペースではファイルではなくダッシュボード(object_typeがDASHBOARD)として登録される
 os.makedirs(os.path.dirname(LVDASH_PATH), exist_ok=True)
 with open(LVDASH_PATH, "w", encoding="utf-8") as f:
     f.write(body)
@@ -109,31 +107,16 @@ print(published.embed_credentials, published.warehouse_id, published.revision_cr
 
 # COMMAND ----------
 
-acl = w.permissions.update(
-    request_object_type="dashboards",  # TODO(確認): AI/BIダッシュボードは"dashboards"("dbsql-dashboards"は従来のダッシュボード)
+# ダッシュボードの権限を読む。置き場所のフォルダから継承した権限は、inheritedとinherited_from_objectで分かる
+acl = w.permissions.get(
+    request_object_type="dashboards",  # AI/BIダッシュボードは"dashboards"("dbsql-dashboards"は従来のダッシュボード)
     request_object_id=DASHBOARD_ID,
-    access_control_list=[
-        iam.AccessControlRequest(group_name=READERS, permission_level=iam.PermissionLevel.CAN_RUN),
-    ],
 )
 for a in acl.access_control_list:
-    print(a.user_name or a.group_name or a.service_principal_name, [p.permission_level for p in a.all_permissions])
-
-# COMMAND ----------
-
-GRANTS = [
-    "GRANT USE CATALOG ON CATALOG advent2026 TO `advent2026-readers`",
-    "GRANT USE SCHEMA ON SCHEMA advent2026.ml TO `advent2026-readers`",
-    "GRANT USE SCHEMA ON SCHEMA advent2026.raw TO `advent2026-readers`",
-    "GRANT SELECT ON TABLE advent2026.ml.inference_log TO `advent2026-readers`",
-    "GRANT SELECT ON TABLE advent2026.ml.predictions_batch TO `advent2026-readers`",
-    "GRANT SELECT ON TABLE advent2026.raw.taxi_zones TO `advent2026-readers`",
-]
-for stmt in GRANTS:
-    spark.sql(stmt)
-
-display(spark.sql("SHOW GRANTS `advent2026-readers` ON SCHEMA advent2026.ops"))
-display(spark.sql("SHOW GRANTS `advent2026-readers` ON TABLE advent2026.ops.cost_daily"))
+    print(
+        a.user_name or a.group_name or a.service_principal_name,
+        [(p.permission_level, p.inherited, p.inherited_from_object) for p in a.all_permissions],
+    )
 
 # COMMAND ----------
 
@@ -159,13 +142,40 @@ print(SCHEDULE_ID, schedule.pause_status, subscription.subscription_id)
 # COMMAND ----------
 
 
-def warehouse_state(label: str) -> None:
-    print(label, datetime.now(timezone.utc).isoformat(), w.warehouses.get(id=wh.id).state)
+def warehouse_state(label: str) -> datetime:
+    now = datetime.now(timezone.utc)
+    print(label, now.isoformat(), w.warehouses.get(id=wh.id).state)
+    return now
 
 
 def stop_warehouse() -> None:
     w.warehouses.stop_and_wait(id=wh.id)
     warehouse_state("stopped")
+
+
+def dashboard_queries(since: datetime) -> None:
+    """sinceより後に、このダッシュボードからadvent2026-whで流れたクエリをQuery History APIで読む。"""
+    res = w.query_history.list(
+        filter_by=dbsql.QueryFilter(
+            query_start_time_range=dbsql.TimeRange(start_time_ms=int(since.timestamp() * 1000)),
+            warehouse_ids=[wh.id],
+        ),
+        include_metrics=True,
+        max_results=1000,
+    )
+    for q in sorted(res.res or [], key=lambda x: x.query_start_time_ms):
+        if q.query_source is None or q.query_source.dashboard_id != DASHBOARD_ID:
+            continue
+        print(
+            datetime.fromtimestamp(q.query_start_time_ms / 1000, timezone.utc).isoformat(timespec="seconds"),
+            q.status.value,
+            q.client_application,
+            "executed_as=me" if q.executed_as_user_name == me.user_name else "executed_as=other",
+            "from_cache" if q.metrics.result_from_cache else "computed",
+            "waited_for_start" if q.metrics.provisioning_queue_start_timestamp else "-",
+            f"{q.duration}ms",
+            f"{q.rows_produced}rows",
+        )
 
 
 SINCE = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -189,41 +199,31 @@ display(spark.sql("""
     AND start_time >= CAST(:since AS TIMESTAMP)
   ORDER BY start_time
 """, args={"dashboard_id": DASHBOARD_ID, "since": SINCE}))
-# TODO(確認): query_source.dashboard_idに、Lakeview APIのdashboard_idと同じ値が入るか
-# (ドキュメントの例の値は887406461287882のような数字)。一致しない場合は、
-# query_source.dashboard_id IS NOT NULLと時間帯で絞る
+# query_source.dashboard_idには、Lakeview APIのdashboard_idと同じ値が入っていた
 
 # COMMAND ----------
 
-published = w.lakeview.publish(DASHBOARD_ID, embed_credentials=False, warehouse_id=wh.id)
-print(published.embed_credentials, published.revision_create_time)
+# Run nowを押す直前に実行する
+RUN_NOW_AT = warehouse_state("Run now前")
 
 # COMMAND ----------
 
-reader = next(iter(w.users.list(filter=f'userName eq "{READER_USER}"')))
-try:
-    other = w.lakeview.create_subscription(
-        DASHBOARD_ID,
-        SCHEDULE_ID,
-        d.Subscription(subscriber=d.Subscriber(user_subscriber=d.SubscriptionSubscriberUser(user_id=int(reader.id)))),
-    )
-    print("created", other.subscription_id)
-except Exception as e:  # 応答の種類を記録する
-    print(type(e).__name__, e)
+# Run nowのあと、8つのデータセットのクエリが終わってから実行する
+dashboard_queries(RUN_NOW_AT)
+warehouse_state("Run now後")
 
-for s in w.lakeview.list_subscriptions(DASHBOARD_ID, SCHEDULE_ID):
-    print(s.subscription_id, s.subscriber, s.skip_notify)
+s = w.lakeview.get_schedule(DASHBOARD_ID, SCHEDULE_ID)
+print(s.display_name, s.pause_status, s.update_time)
+for sub in w.lakeview.list_subscriptions(DASHBOARD_ID, SCHEDULE_ID):
+    print(sub.subscriber.user_subscriber.user_id == int(me.id), sub.skip_notify, sub.create_time)
 
 # COMMAND ----------
 
-# スケジュールを一時停止する(購読者の設定は残る)
+# スケジュールを一時停止する。update_scheduleは購読を残すが、UIで設定した添付は消す
 s = w.lakeview.get_schedule(DASHBOARD_ID, SCHEDULE_ID)
 s.pause_status = d.SchedulePauseStatus.PAUSED
 w.lakeview.update_schedule(DASHBOARD_ID, SCHEDULE_ID, s)
 
-# readersに付けたテーブルの権限を外す
-for stmt in reversed(GRANTS):
-    spark.sql(stmt.replace("GRANT", "REVOKE", 1).replace(" TO ", " FROM "))
-
-w.lakeview.publish(DASHBOARD_ID, embed_credentials=False, warehouse_id=wh.id)
-print(w.lakeview.get_schedule(DASHBOARD_ID, SCHEDULE_ID).pause_status)
+# 個別のデータ権限で公開し直す。共有のデータ権限のときに作った購読は、ここで0件になった
+published = w.lakeview.publish(DASHBOARD_ID, embed_credentials=False, warehouse_id=wh.id)
+print(published.embed_credentials, w.lakeview.get_schedule(DASHBOARD_ID, SCHEDULE_ID).pause_status)

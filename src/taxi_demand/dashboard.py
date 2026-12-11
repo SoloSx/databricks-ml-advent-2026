@@ -39,6 +39,7 @@ WITH pred AS (
   FROM {PREDICTIONS}
   WHERE zone_id = CAST(split_part(:zone, ':', 1) AS INT)
     AND CAST(pickup_hour AS DATE) BETWEEN :period.min AND :period.max
+  QUALIFY row_number() OVER (PARTITION BY pickup_hour ORDER BY scored_at DESC) = 1
 ),
 actual AS (
   SELECT pickup_hour, max(label) AS label
@@ -125,8 +126,8 @@ DISPLAY = {
 }
 
 
-# TODO(確認): 以下のJSONの項目名、specのversion、フィルタのクエリ名は、エクスポートされたファイルから写したもので、
-# ドキュメントにスキーマはない。下書きを作ったあとUIで表示を確かめる
+# 以下のJSONの項目名、specのversion、フィルタのクエリ名は、エクスポートされたファイルから写したもので、
+# ドキュメントにスキーマはない。下書きをUIで開き、13個のウィジェットがすべて表示されることを確かめた
 
 
 def _string_param(keyword: str, default: str) -> dict[str, Any]:
@@ -139,7 +140,7 @@ def _string_param(keyword: str, default: str) -> dict[str, Any]:
 
 
 def _date_range_param(keyword: str, start: str, end: str) -> dict[str, Any]:
-    # TODO(確認): DATEの範囲のパラメータの既定値に、日付の文字列をそのまま書けるか(例にはDATETIMEと相対指定しかない)
+    # DATEの範囲の既定値には日付の文字列をそのまま書けた(例にはDATETIMEと相対指定しかない)
     return {
         "displayName": keyword,
         "keyword": keyword,
@@ -236,6 +237,26 @@ def chart(
     }
 
 
+# 表(specのversion 1)の列の表示の項目。エクスポートされたファイルの値を写した。
+# specのallowHTMLByDefaultなどが欠けると、UIで「Invalid widget definition is imported」になる
+_TABLE_COLUMN_DEFAULTS: dict[str, Any] = {
+    "booleanValues": ["false", "true"],
+    "imageUrlTemplate": "{{ @ }}",
+    "imageTitleTemplate": "{{ @ }}",
+    "imageWidth": "",
+    "imageHeight": "",
+    "linkUrlTemplate": "{{ @ }}",
+    "linkTextTemplate": "{{ @ }}",
+    "linkTitleTemplate": "{{ @ }}",
+    "linkOpenInNewTab": True,
+    "allowSearch": False,
+    "allowHTML": False,
+    "highlightLinks": False,
+    "useMonospaceFont": False,
+    "preserveWhitespace": False,
+}
+
+
 def table(name: str, dataset: str, columns: list[tuple[str, str, str]], title: str) -> dict[str, Any]:
     """columnsは(列名, 型, 見出し)。型はstring、integer、float、datetimeのどれか。"""
     display_as = {"string": "string", "integer": "number", "float": "number", "datetime": "datetime"}
@@ -248,16 +269,25 @@ def table(name: str, dataset: str, columns: list[tuple[str, str, str]], title: s
             "encodings": {
                 "columns": [
                     {
+                        **_TABLE_COLUMN_DEFAULTS,
                         "fieldName": c,
                         "type": t,
                         "displayAs": display_as[t],
+                        "alignContent": "left" if t == "string" else "right",
                         "title": label,
+                        "displayName": label,
                         "visible": True,
                         "order": 100000 + i,
                     }
                     for i, (c, t, label) in enumerate(columns)
                 ]
             },
+            "invisibleColumns": [],
+            "allowHTMLByDefault": False,
+            "itemsPerPage": 25,
+            "paginationSize": "default",
+            "condensed": True,
+            "withRowNumber": False,
             "frame": _frame(title),
         },
     }

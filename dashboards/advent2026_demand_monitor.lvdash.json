@@ -1,0 +1,1218 @@
+{
+  "datasets": [
+    {
+      "name": "zone_options",
+      "displayName": "ゾーンの選択肢",
+      "queryLines": [
+        "SELECT concat(lpad(CAST(LocationID AS STRING), 3, '0'), ': ', Zone, ' (', Borough, ')') AS zone_label\n",
+        "FROM advent2026.raw.taxi_zones\n",
+        "WHERE LocationID BETWEEN 1 AND 263"
+      ]
+    },
+    {
+      "name": "zone_hourly",
+      "displayName": "選んだゾーンの実績と予測",
+      "queryLines": [
+        "WITH pred AS (\n",
+        "  SELECT pickup_hour, prediction\n",
+        "  FROM advent2026.ml.predictions_batch\n",
+        "  WHERE zone_id = CAST(split_part(:zone, ':', 1) AS INT)\n",
+        "    AND CAST(pickup_hour AS DATE) BETWEEN :period.min AND :period.max\n",
+        "  QUALIFY row_number() OVER (PARTITION BY pickup_hour ORDER BY scored_at DESC) = 1\n",
+        "),\n",
+        "actual AS (\n",
+        "  SELECT pickup_hour, max(label) AS label\n",
+        "  FROM advent2026.ml.inference_log\n",
+        "  WHERE zone_id = CAST(split_part(:zone, ':', 1) AS INT)\n",
+        "    AND CAST(pickup_hour AS DATE) BETWEEN :period.min AND :period.max\n",
+        "  GROUP BY pickup_hour\n",
+        ")\n",
+        "SELECT pickup_hour, '予測' AS series, prediction AS pickups FROM pred\n",
+        "UNION ALL\n",
+        "SELECT pickup_hour, '実績' AS series, label AS pickups FROM actual"
+      ],
+      "parameters": [
+        {
+          "displayName": "zone",
+          "keyword": "zone",
+          "dataType": "STRING",
+          "defaultSelection": {
+            "values": {
+              "dataType": "STRING",
+              "values": [
+                {
+                  "value": "132: JFK Airport (Queens)"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-06-01"
+              },
+              "max": {
+                "value": "2025-06-30"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "overall_metrics",
+      "displayName": "期間全体の誤差",
+      "queryLines": [
+        "WITH log AS (\n",
+        "  SELECT zone_id, pickup_hour, prediction, label\n",
+        "  FROM advent2026.ml.inference_log\n",
+        "  WHERE source = 'batch'\n",
+        "    AND CAST(pickup_hour AS DATE) BETWEEN :period.min AND :period.max\n",
+        "  QUALIFY row_number() OVER (PARTITION BY zone_id, pickup_hour ORDER BY request_time DESC) = 1\n",
+        ")\n",
+        "SELECT\n",
+        "  count(*) AS n_rows,\n",
+        "  round(avg(abs(prediction - label)), 3) AS mae,\n",
+        "  round(sqrt(avg(pow(prediction - label, 2))), 3) AS rmse,\n",
+        "  round(try_divide(sum(abs(prediction - label)), sum(label)), 4) AS wape\n",
+        "FROM log"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-06-01"
+              },
+              "max": {
+                "value": "2025-06-30"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "borough_metrics",
+      "displayName": "行政区別の誤差",
+      "queryLines": [
+        "WITH log AS (\n",
+        "  SELECT zone_id, pickup_hour, prediction, label\n",
+        "  FROM advent2026.ml.inference_log\n",
+        "  WHERE source = 'batch'\n",
+        "    AND CAST(pickup_hour AS DATE) BETWEEN :period.min AND :period.max\n",
+        "  QUALIFY row_number() OVER (PARTITION BY zone_id, pickup_hour ORDER BY request_time DESC) = 1\n",
+        ")\n",
+        "SELECT\n",
+        "  z.Borough AS borough,\n",
+        "  count(*) AS n_rows,\n",
+        "  round(avg(abs(l.prediction - l.label)), 3) AS mae,\n",
+        "  round(try_divide(sum(abs(l.prediction - l.label)), sum(l.label)), 4) AS wape\n",
+        "FROM log AS l\n",
+        "JOIN advent2026.raw.taxi_zones AS z ON z.LocationID = l.zone_id\n",
+        "GROUP BY z.Borough"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-06-01"
+              },
+              "max": {
+                "value": "2025-06-30"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "zone_ranking",
+      "displayName": "誤差の大きいゾーン",
+      "queryLines": [
+        "WITH log AS (\n",
+        "  SELECT zone_id, pickup_hour, prediction, label\n",
+        "  FROM advent2026.ml.inference_log\n",
+        "  WHERE source = 'batch'\n",
+        "    AND CAST(pickup_hour AS DATE) BETWEEN :period.min AND :period.max\n",
+        "  QUALIFY row_number() OVER (PARTITION BY zone_id, pickup_hour ORDER BY request_time DESC) = 1\n",
+        ")\n",
+        "SELECT\n",
+        "  l.zone_id,\n",
+        "  z.Zone AS zone,\n",
+        "  z.Borough AS borough,\n",
+        "  count(*) AS n_hours,\n",
+        "  sum(l.label) AS actual_pickups,\n",
+        "  round(avg(abs(l.prediction - l.label)), 2) AS mae,\n",
+        "  round(try_divide(sum(abs(l.prediction - l.label)), sum(l.label)), 3) AS wape,\n",
+        "  round(avg(l.prediction - l.label), 2) AS bias\n",
+        "FROM log AS l\n",
+        "JOIN advent2026.raw.taxi_zones AS z ON z.LocationID = l.zone_id\n",
+        "GROUP BY l.zone_id, z.Zone, z.Borough\n",
+        "ORDER BY mae DESC\n",
+        "LIMIT 20"
+      ],
+      "parameters": [
+        {
+          "displayName": "period",
+          "keyword": "period",
+          "dataType": "DATE",
+          "complexType": "RANGE",
+          "defaultSelection": {
+            "range": {
+              "dataType": "DATE",
+              "min": {
+                "value": "2025-06-01"
+              },
+              "max": {
+                "value": "2025-06-30"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "freshness",
+      "displayName": "予測の鮮度",
+      "queryLines": [
+        "SELECT\n",
+        "  max(pickup_hour) AS latest_pickup_hour,\n",
+        "  max(scored_at) AS latest_scored_at,\n",
+        "  timestampdiff(MINUTE, max(scored_at), current_timestamp()) AS minutes_since_scored,\n",
+        "  current_timestamp() AS queried_at\n",
+        "FROM advent2026.ml.predictions_batch"
+      ]
+    },
+    {
+      "name": "dbu_by_day",
+      "displayName": "日別のDBU",
+      "queryLines": [
+        "SELECT\n",
+        "  usage_date,\n",
+        "  coalesce(feature, '(未割り当て)') AS feature,\n",
+        "  sum(dbu) AS dbu\n",
+        "FROM advent2026.ops.cost_daily\n",
+        "WHERE dbu IS NOT NULL\n",
+        "GROUP BY usage_date, coalesce(feature, '(未割り当て)')"
+      ]
+    },
+    {
+      "name": "dbu_total",
+      "displayName": "累計のDBU",
+      "queryLines": [
+        "SELECT\n",
+        "  sum(dbu) AS total_dbu,\n",
+        "  max(refreshed_at) AS refreshed_at\n",
+        "FROM advent2026.ops.cost_daily"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "demand",
+      "displayName": "需要と誤差",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "textbox_spec": "# advent2026 需要予測モニタ\nバッチ推論(14日目)と推論ログ(15日目)から、実績と予測、誤差を表示する"
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_zone",
+            "queries": [
+              {
+                "name": "zone_options_zone_label",
+                "query": {
+                  "datasetName": "zone_options",
+                  "fields": [
+                    {
+                      "name": "zone_label",
+                      "expression": "`zone_label`"
+                    },
+                    {
+                      "name": "zone_label_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "parameter_zone_hourly_zone",
+                "query": {
+                  "datasetName": "zone_hourly",
+                  "parameters": [
+                    {
+                      "name": "zone",
+                      "keyword": "zone"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "zone_label",
+                    "queryName": "zone_options_zone_label"
+                  },
+                  {
+                    "parameterName": "zone",
+                    "queryName": "parameter_zone_hourly_zone"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "ゾーン"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 1,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_period",
+            "queries": [
+              {
+                "name": "parameter_zone_hourly_period",
+                "query": {
+                  "datasetName": "zone_hourly",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "parameter_overall_metrics_period",
+                "query": {
+                  "datasetName": "overall_metrics",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "parameter_borough_metrics_period",
+                "query": {
+                  "datasetName": "borough_metrics",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "parameter_zone_ranking_period",
+                "query": {
+                  "datasetName": "zone_ranking",
+                  "parameters": [
+                    {
+                      "name": "period",
+                      "keyword": "period"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "parameterName": "period",
+                    "queryName": "parameter_zone_hourly_period"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "parameter_overall_metrics_period"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "parameter_borough_metrics_period"
+                  },
+                  {
+                    "parameterName": "period",
+                    "queryName": "parameter_zone_ranking_period"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "期間(pickup_hourの日付)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 1,
+            "width": 3,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c_mae",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "overall_metrics",
+                  "fields": [
+                    {
+                      "name": "mae",
+                      "expression": "`mae`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "mae",
+                  "displayName": "MAE"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "MAE"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_rmse",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "overall_metrics",
+                  "fields": [
+                    {
+                      "name": "rmse",
+                      "expression": "`rmse`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "rmse",
+                  "displayName": "RMSE"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "RMSE"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_wape",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "overall_metrics",
+                  "fields": [
+                    {
+                      "name": "wape",
+                      "expression": "`wape`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "wape",
+                  "displayName": "WAPE"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "WAPE"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "zone_line",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "zone_hourly",
+                  "fields": [
+                    {
+                      "name": "pickup_hour",
+                      "expression": "`pickup_hour`"
+                    },
+                    {
+                      "name": "sum(pickups)",
+                      "expression": "SUM(`pickups`)"
+                    },
+                    {
+                      "name": "series",
+                      "expression": "`series`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "pickup_hour",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "pickup_hour"
+                },
+                "y": {
+                  "fieldName": "sum(pickups)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "pickups"
+                },
+                "color": {
+                  "fieldName": "series",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "series"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "選んだゾーンの実績と予測(1時間ごと)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "borough_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "borough_metrics",
+                  "fields": [
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    },
+                    {
+                      "name": "sum(mae)",
+                      "expression": "SUM(`mae`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "borough",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "borough"
+                },
+                "y": {
+                  "fieldName": "sum(mae)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "mae"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "行政区別のMAE"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 10,
+            "width": 3,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "ranking",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "zone_ranking",
+                  "fields": [
+                    {
+                      "name": "zone_id",
+                      "expression": "`zone_id`"
+                    },
+                    {
+                      "name": "zone",
+                      "expression": "`zone`"
+                    },
+                    {
+                      "name": "borough",
+                      "expression": "`borough`"
+                    },
+                    {
+                      "name": "mae",
+                      "expression": "`mae`"
+                    },
+                    {
+                      "name": "wape",
+                      "expression": "`wape`"
+                    },
+                    {
+                      "name": "bias",
+                      "expression": "`bias`"
+                    },
+                    {
+                      "name": "actual_pickups",
+                      "expression": "`actual_pickups`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "zone_id",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "title": "ゾーン",
+                    "displayName": "ゾーン",
+                    "visible": true,
+                    "order": 100000
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "zone",
+                    "type": "string",
+                    "displayAs": "string",
+                    "alignContent": "left",
+                    "title": "名前",
+                    "displayName": "名前",
+                    "visible": true,
+                    "order": 100001
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "borough",
+                    "type": "string",
+                    "displayAs": "string",
+                    "alignContent": "left",
+                    "title": "行政区",
+                    "displayName": "行政区",
+                    "visible": true,
+                    "order": 100002
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "mae",
+                    "type": "float",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "title": "MAE",
+                    "displayName": "MAE",
+                    "visible": true,
+                    "order": 100003
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "wape",
+                    "type": "float",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "title": "WAPE",
+                    "displayName": "WAPE",
+                    "visible": true,
+                    "order": 100004
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "bias",
+                    "type": "float",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "title": "予測-実績",
+                    "displayName": "予測-実績",
+                    "visible": true,
+                    "order": 100005
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "actual_pickups",
+                    "type": "float",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "title": "実績の合計",
+                    "displayName": "実績の合計",
+                    "visible": true,
+                    "order": 100006
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "MAEの大きいゾーン(上位20)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 10,
+            "width": 3,
+            "height": 6
+          }
+        }
+      ]
+    },
+    {
+      "name": "ops",
+      "displayName": "鮮度と使用量",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "c_minutes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "freshness",
+                  "fields": [
+                    {
+                      "name": "minutes_since_scored",
+                      "expression": "`minutes_since_scored`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "minutes_since_scored",
+                  "displayName": "最新の予測からの経過(分)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "最新の予測からの経過(分)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "c_dbu",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dbu_total",
+                  "fields": [
+                    {
+                      "name": "total_dbu",
+                      "expression": "`total_dbu`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "total_dbu",
+                  "displayName": "累計のDBU"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "累計のDBU"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 0,
+            "width": 3,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "freshness_table",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "freshness",
+                  "fields": [
+                    {
+                      "name": "latest_pickup_hour",
+                      "expression": "`latest_pickup_hour`"
+                    },
+                    {
+                      "name": "latest_scored_at",
+                      "expression": "`latest_scored_at`"
+                    },
+                    {
+                      "name": "minutes_since_scored",
+                      "expression": "`minutes_since_scored`"
+                    },
+                    {
+                      "name": "queried_at",
+                      "expression": "`queried_at`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "latest_pickup_hour",
+                    "type": "datetime",
+                    "displayAs": "datetime",
+                    "alignContent": "right",
+                    "title": "予測済みの最新の時刻",
+                    "displayName": "予測済みの最新の時刻",
+                    "visible": true,
+                    "order": 100000
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "latest_scored_at",
+                    "type": "datetime",
+                    "displayAs": "datetime",
+                    "alignContent": "right",
+                    "title": "最後に推論した時刻",
+                    "displayName": "最後に推論した時刻",
+                    "visible": true,
+                    "order": 100001
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "minutes_since_scored",
+                    "type": "integer",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "title": "経過(分)",
+                    "displayName": "経過(分)",
+                    "visible": true,
+                    "order": 100002
+                  },
+                  {
+                    "booleanValues": [
+                      "false",
+                      "true"
+                    ],
+                    "imageUrlTemplate": "{{ @ }}",
+                    "imageTitleTemplate": "{{ @ }}",
+                    "imageWidth": "",
+                    "imageHeight": "",
+                    "linkUrlTemplate": "{{ @ }}",
+                    "linkTextTemplate": "{{ @ }}",
+                    "linkTitleTemplate": "{{ @ }}",
+                    "linkOpenInNewTab": true,
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "fieldName": "queried_at",
+                    "type": "datetime",
+                    "displayAs": "datetime",
+                    "alignContent": "right",
+                    "title": "クエリを流した時刻",
+                    "displayName": "クエリを流した時刻",
+                    "visible": true,
+                    "order": 100003
+                  }
+                ]
+              },
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
+              "frame": {
+                "showTitle": true,
+                "title": "予測の鮮度"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "dbu_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "dbu_by_day",
+                  "fields": [
+                    {
+                      "name": "usage_date",
+                      "expression": "`usage_date`"
+                    },
+                    {
+                      "name": "sum(dbu)",
+                      "expression": "SUM(`dbu`)"
+                    },
+                    {
+                      "name": "feature",
+                      "expression": "`feature`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "usage_date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "usage_date"
+                },
+                "y": {
+                  "fieldName": "sum(dbu)",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "dbu"
+                },
+                "color": {
+                  "fieldName": "feature",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "feature"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "日別、機能別のDBU"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ]
+}
