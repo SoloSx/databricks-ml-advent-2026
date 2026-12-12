@@ -1,6 +1,7 @@
 """25日目のDatabricks側の準備と後片付け。手元のMacから実行する。
 
 PYTHONPATH=src python -m taxi_demand.aws_setup --profile <databricks-profile> --aws-profile <aws-profile> <command>
+cleanupは --account-profile <account-profile>(アカウント管理者のプロファイル)も付ける
 """
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ import argparse
 import json
 
 import boto3
-from databricks.sdk import WorkspaceClient
+from databricks.sdk import AccountClient, WorkspaceClient
 from databricks.sdk.service import catalog, iam, serving
 
 REGION = "ap-northeast-1"
@@ -98,11 +99,17 @@ def cmd_grant(w: WorkspaceClient, args) -> None:
 
 def cmd_cleanup(w: WorkspaceClient, args) -> None:
     """外部ロケーションを消してから実行する。サービスプリンシパルのシークレット、本体、資格情報を消す。"""
+    if not args.account_profile:
+        raise SystemExit("cleanupには--account-profile(アカウント管理者のプロファイル)が要る")
     sp = find_sp(w)
     if sp is not None:
         for s in w.service_principal_secrets_proxy.list(service_principal_id=str(sp.id)):
             w.service_principal_secrets_proxy.delete(service_principal_id=str(sp.id), secret_id=s.id)
-        w.service_principals_v2.delete(id=sp.id)
+        # ワークスペースのAPI(w.service_principals_v2.delete)で消しても、アカウントに残った。
+        # アカウントから消すと、ワークスペースからも外れる
+        a = AccountClient(profile=args.account_profile)
+        for asp in a.service_principals_v2.list(filter=f'applicationId eq "{sp.application_id}"'):
+            a.service_principals_v2.delete(id=asp.id)
     w.storage_credentials.delete(name=CREDENTIAL_NAME)
     print("deleted")
 
@@ -111,6 +118,7 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--profile", help="Databricks CLIのプロファイル")
     p.add_argument("--aws-profile", help="AWS Secrets Managerに書き込むAWSのプロファイル")
+    p.add_argument("--account-profile", help="アカウントのAPIを呼ぶDatabricks CLIのプロファイル(cleanupで使う)")
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("credential")
     c.add_argument("--role-arn", required=True)
