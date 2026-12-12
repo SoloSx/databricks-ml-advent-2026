@@ -8,3 +8,6 @@ __pycache__/
 .terraform/
 *.tfstate
 *.tfstate.*
+# 24日目: bundle generateの出力と、CLIがバンドルのルートに作るディレクトリ
+.generated/
+.databricks/

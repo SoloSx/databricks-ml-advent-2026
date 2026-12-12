@@ -1,0 +1,16 @@
+resources:
+  dashboards:
+    demand_monitor:
+      display_name: advent2026 需要予測モニタ
+      file_path: ../dashboards/advent2026_demand_monitor.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      embed_credentials: false
+
+targets:
+  prod:
+    resources:
+      dashboards:
+        demand_monitor:
+          # planでは/Workspace/Shared/advent2026に変換された。本番のダッシュボードのparent_pathは/Shared/advent2026
+          # TODO(確認): bindのあとのplanで差分が出ないか
+          parent_path: /Shared/advent2026
