@@ -4,7 +4,7 @@ resources:
       name: advent2026-ops-ingest
       # ドキュメントではingestion_definitionとcatalog、schemaは併用できないが、8日目はSDKで両方を指定して作った。
       # validateは警告なしで通り、bundle generateもこの形で出した(検証1)
-      # TODO(確認): bindのあとのplanで差分が出ないか(本番の設定にはsource_type: FOREIGN_CATALOGもある)
+      # bindのあとのplanは作り直しではなくupdateだった(検証3)
       catalog: advent2026
       schema: ${var.raw_schema}
       serverless: true
@@ -13,6 +13,7 @@ resources:
         day: "08"
       ingestion_definition:
         ingest_from_uc_foreign_catalog: true  # 作成後は変えられない
+        source_type: FOREIGN_CATALOG  # 本番の設定とbundle generateの出力にある(検証1)
         objects:
           - table:
               source_catalog: advent2026_ops  # 7日目の外部カタログ
@@ -27,8 +28,7 @@ resources:
                 query_based_connector_config:
                   cursor_columns: [updated_at]
                   deletion_condition: deleted_at IS NOT NULL
-                  # 8日目の「リソースを削除する」で残した86400秒(24時間)
-                  # TODO(確認): 8日目で、作成後のpipelines.updateでこの値を変えられたか(8日目の検証しだいで実際の値が変わる)
+                  # 8日目の「リソースを削除する」で残した86400秒(24時間)。本番のパイプラインの値も86400
                   hard_deletion_sync_min_interval_in_seconds: 86400
 
     demand_sdp:
