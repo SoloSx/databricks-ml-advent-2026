@@ -18,7 +18,7 @@ from databricks.sdk import WorkspaceClient
 
 w = WorkspaceClient()
 loc = w.external_locations.get(LOCATION)
-# TODO(確認): SQLで作った外部ロケーションでもファイルイベントが既定で有効になるか
+# SQLではファイルイベントを指定していない。既定で有効になったかはeffective_enable_file_eventsで見る
 print("enable_file_events:", loc.enable_file_events)
 print("effective_enable_file_events:", loc.effective_enable_file_events)
 print("effective_file_event_queue:", loc.effective_file_event_queue)
