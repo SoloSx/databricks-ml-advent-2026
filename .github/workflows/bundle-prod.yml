@@ -23,6 +23,10 @@ jobs:
   prod:
     runs-on: ubuntu-latest
     # 環境(environment)は使わない。subjectはmainのref(push、手動の実行)とpull_requestで照合される
+    defaults:
+      run:
+        # 既定のbash -eではパイプの途中の失敗が無視され、認証のエラーをjqに渡しても次に進むため
+        shell: bash
     env:
       DATABRICKS_AUTH_TYPE: github-oidc
       DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
