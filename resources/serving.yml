@@ -14,7 +14,7 @@ targets:
                 scale_to_zero_enabled: true
                 environment_vars:
                   ENABLE_FEATURE_TRACING: "true"  # 12日目で設定した値
-          # TODO(確認): リファレンスではai_gatewayは外部モデルとプロビジョンドスループットのエンドポイントだけが対象
+          # 12日目と同じ形。リファレンスのai_gatewayの説明にカスタムモデルは挙がっていないが、bindのあとのplanでこの部分は差分に出なかった
           ai_gateway:
             inference_table_config:
               catalog_name: advent2026

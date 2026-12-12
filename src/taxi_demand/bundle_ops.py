@@ -21,7 +21,7 @@ EXPERIMENT_PATH = "/Shared/advent2026/demand-forecast"
 UC_GRANTS = [
     # 検証の環境なので、カタログ全体に付ける。ALL PRIVILEGESにMANAGEは含まれない
     "GRANT ALL PRIVILEGES ON CATALOG advent2026 TO `{sp}`",
-    # 7日目の外部カタログ。TODO(確認): 外部カタログからの取り込みに、接続advent2026_ops_pgのUSE CONNECTIONが要るか
+    # 7日目の外部カタログ。接続advent2026_ops_pgの権限(USE CONNECTION)が要るかは、パイプラインの更新を流していないので確かめていない
     "GRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG advent2026_ops TO `{sp}`",
 ]
 
