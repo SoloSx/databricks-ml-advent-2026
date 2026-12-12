@@ -232,7 +232,11 @@ def watch_alert(
     timeout_s: int = 1200,
     interval_s: int = 10,
 ) -> list[Observation]:
-    """状態か最後の評価の時刻が変わるたびに記録する。since以降の評価でuntil_stateになったら止める。"""
+    """状態か最後の評価の時刻が変わるたびに記録する。since以降の評価でuntil_stateになったら止める。
+
+    until_stateを指定して、timeout_s秒のあいだにその状態の評価が来なければTimeoutErrorにする。
+    until_stateを指定しなければ、timeout_s秒のあいだ記録し続ける。
+    """
     seen: list[Observation] = []
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
@@ -245,6 +249,10 @@ def watch_alert(
             and obs.last_evaluated_at is not None
             and obs.last_evaluated_at > since
         ):
-            break
+            return seen
         time.sleep(interval_s)
+    if until_state is not None:
+        # 目的の状態にならなかった観測を、なったときと同じ形で結果の表に使わないように止める
+        last = seen[-1] if seen else None
+        raise TimeoutError(f"{timeout_s}秒のあいだに{until_state.value}の評価が来なかった。最後の観測: {last}")
     return seen

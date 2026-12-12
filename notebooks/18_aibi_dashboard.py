@@ -219,11 +219,11 @@ for sub in w.lakeview.list_subscriptions(DASHBOARD_ID, SCHEDULE_ID):
 
 # COMMAND ----------
 
-# スケジュールを一時停止する。update_scheduleは購読を残すが、UIで設定した添付は消す
+# スケジュールを一時停止する。update_scheduleで置き換えると、UIで設定した添付は消えた
 s = w.lakeview.get_schedule(DASHBOARD_ID, SCHEDULE_ID)
 s.pause_status = d.SchedulePauseStatus.PAUSED
 w.lakeview.update_schedule(DASHBOARD_ID, SCHEDULE_ID, s)
 
-# 個別のデータ権限で公開し直す。共有のデータ権限のときに作った購読は、ここで0件になった
+# 個別のデータ権限で公開し直す。このセルのあと購読は0件になっていた。公開し直しで消えたと推定している
 published = w.lakeview.publish(DASHBOARD_ID, embed_credentials=False, warehouse_id=wh.id)
 print(published.embed_credentials, w.lakeview.get_schedule(DASHBOARD_ID, SCHEDULE_ID).pause_status)

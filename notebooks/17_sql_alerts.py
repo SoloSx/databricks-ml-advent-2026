@@ -27,7 +27,7 @@ from taxi_demand import alerts  # noqa: E402
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 w = WorkspaceClient()
 
-# 検証6を翌日に流し直すときは、検証2を始めた時刻をここに入れる
+# 検証6を翌日に流し直すときは、最初に流したときに表示されたVERIFY_STARTをここに入れる
 dbutils.widgets.text("verify_start", "", "検証を始めた時刻(UTC、ISO 8601)。空なら今の時刻")
 _verify_start = dbutils.widgets.get("verify_start")
 VERIFY_START = datetime.fromisoformat(_verify_start) if _verify_start else datetime.now(timezone.utc)
@@ -187,7 +187,17 @@ display(pd.DataFrame(latency))
 # 翌日に流し直すときに備えて、IDを名前から引き直す
 alert_ids = {spec.name: alerts.find_alert(w, spec.name).id for spec in alerts.ALERT_SPECS}
 warehouse_id = alerts.find_warehouse_id(w)
+
+# 検証の終わり。翌日に流し直すときは、検証3と4のセルを終えた時刻を入れる
+dbutils.widgets.text("verify_end", "", "検証3と4を終えた時刻(UTC、ISO 8601)。空なら今の時刻")
+_verify_end = dbutils.widgets.get("verify_end")
+VERIFY_END = datetime.fromisoformat(_verify_end) if _verify_end else datetime.now(timezone.utc)
+if VERIFY_END.tzinfo is None:
+    VERIFY_END = VERIFY_END.replace(tzinfo=timezone.utc)
+VERIFY_END = VERIFY_END.astimezone(timezone.utc)
+
 since = VERIFY_START.strftime("%Y-%m-%d %H:%M:%S")
+until = VERIFY_END.strftime("%Y-%m-%d %H:%M:%S")
 ids = ", ".join(f"'{i}'" for i in alert_ids.values())
 
 display(spark.sql(f"""
@@ -203,18 +213,20 @@ display(spark.sql(f"""
   FROM system.query.history
   WHERE query_source.alert_id IN ({ids})
     AND start_time >= TIMESTAMP '{since}'
+    AND start_time < TIMESTAMP '{until}'
   GROUP BY ALL
   ORDER BY alert_id
 """))
 
 # COMMAND ----------
 
-day_from = VERIFY_START.date().isoformat()
-day_to = (VERIFY_START + timedelta(days=1)).date().isoformat()
+# 使用量は1時間ごとの行なので、VERIFY_ENDを含む1時間の行(自動停止までの分)までが入る
+day = VERIFY_START.date().isoformat()
 
 display(spark.sql(f"""
   SELECT
-    u.usage_date,
+    u.usage_start_time,
+    u.usage_end_time,
     u.sku_name,
     u.custom_tags['day'] AS day_tag,
     sum(u.usage_quantity) AS dbu
@@ -222,9 +234,10 @@ display(spark.sql(f"""
   WHERE u.billing_origin_product = 'SQL'
     AND u.usage_metadata.warehouse_id = '{warehouse_id}'
     AND u.usage_unit = 'DBU'
-    AND u.usage_date BETWEEN DATE '{day_from}' AND DATE '{day_to}'
+    AND u.usage_date = DATE '{day}'
+    AND u.usage_start_time < TIMESTAMP '{until}'
   GROUP BY ALL
-  ORDER BY u.usage_date
+  ORDER BY u.usage_start_time
 """))
 
 # COMMAND ----------
