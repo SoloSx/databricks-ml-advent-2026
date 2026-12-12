@@ -30,7 +30,7 @@ def cmd_credential(w: WorkspaceClient, args) -> None:
     cred = w.storage_credentials.create(
         name=CREDENTIAL_NAME,
         aws_iam_role=catalog.AwsIamRoleRequest(role_arn=args.role_arn),  # 引数の型はAwsIamRoleRequest(SDKの例はAwsIamRole)
-        comment="advent2026 25日目: <prefix>-advent2026-landing",
+        comment="advent2026 25日目: 乗車データを置くAmazon S3のバケット",
         skip_validation=True,  # 信頼ポリシーに外部IDを入れる前なので、作成時の検証は飛ばす
     )
     print("external_id:", cred.aws_iam_role.external_id)

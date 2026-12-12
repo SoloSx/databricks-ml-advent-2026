@@ -1,0 +1,71 @@
+# このジョブはdevにだけ置く。トップレベルのresourcesに書くと、prodのデプロイでもジョブができるため
+variables:
+  landing_url:
+    description: ファイル到着のトリガーで見張るURL(s3://<prefix>-advent2026-landing/trips/)。BUNDLE_VAR_landing_urlで渡す
+  refresh_usage_policy_id:
+    description: サーバーレスの使用ポリシーadvent2026-day25のID。BUNDLE_VAR_refresh_usage_policy_idで渡す
+
+targets:
+  prod:
+    variables:
+      # prodにはこのジョブを置かない。値のない変数があるとvalidateが失敗するので、空の値を入れておく
+      landing_url: ""
+      refresh_usage_policy_id: ""
+  dev:
+    resources:
+      jobs:
+        feature_refresh:
+          name: advent2026-feature-refresh
+          tags:
+            project: advent2026
+            day: "25"
+          # 24日目と同じくbudget_policy_id。CLI 1.30.0のスキーマでは、usage_policy_idはPrivate Preview、budget_policy_idはPublic Preview
+          budget_policy_id: ${var.refresh_usage_policy_id}
+          max_concurrent_runs: 1  # devモードは並行実行を有効にするので、明示して1にする
+          queue:
+            enabled: true
+          parameters:
+            - name: repo_root  # 24日目と同じく、_bootstrapがsrcを探す場所
+              default: ${workspace.file_path}
+          trigger:
+            pause_status: UNPAUSED  # devモードはトリガーを一時停止するので、明示して動かす
+            file_arrival:
+              url: ${var.landing_url}
+              min_time_between_triggers_seconds: 60
+              wait_after_last_change_seconds: 60
+          environments:
+            - environment_key: refresh
+              spec:
+                environment_version: "6"
+                dependencies:
+                  - databricks-sdk>=0.171.0  # 14_publish_onlineのlist_materialized_featuresのため(14日目と同じ)
+          tasks:
+            - task_key: ingest
+              environment_key: refresh
+              notebook_task:
+                notebook_path: ../notebooks/25_ingest.py
+                base_parameters:
+                  landing_url: "{{job.trigger.file_arrival.location}}"
+                  job_run_id: "{{job.run_id}}"
+            - task_key: features
+              depends_on:
+                - task_key: ingest
+              environment_key: refresh
+              notebook_task:
+                notebook_path: ../notebooks/25_features.py
+                base_parameters:
+                  job_run_id: "{{job.run_id}}"
+                  replay_month: "2025-07"
+            - task_key: publish_online
+              depends_on:
+                - task_key: features
+              environment_key: refresh
+              timeout_seconds: 3600
+              notebook_task:
+                # 21日目からは_bootstrapでsrcを探す。_bootstrapはジョブのパラメータrepo_rootを最初に見る(24日目)
+                notebook_path: ../notebooks/14_publish_online.py
+                base_parameters:
+                  source_commit_ts: "{{tasks.features.values.source_commit_ts}}"
+                  rows_changed: "{{tasks.features.values.rows_changed}}"
+                  online_wait_minutes: "45"
+                  fail_task: ""

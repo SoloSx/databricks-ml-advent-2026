@@ -1,6 +1,6 @@
 """25日目の検証で手元のMacから実行するコマンド。
 
-  replay   2025-06の乗車データを1時間分ずつAmazon S3に置く
+  replay   2025-07の乗車データを1時間分ずつAmazon S3に置く
   runs     ジョブの実行と投入の時刻を照合する
   compare  263ゾーンの予測を、直接呼び出しとAPI経由で比べる
   latency  直接呼び出しとAPI経由の応答時間を交互に測る
@@ -39,8 +39,9 @@ API_LOG_GROUP = "/aws/apigateway/advent2026-api"
 FEATURES = [f"advent2026.features.{n}" for n in
             ("pickups_1h", "pickups_avg_24h", "pickups_avg_168h", "pickups_same_hour_1w")]
 REPORTS = Path("reports")
-TLC_CACHE = Path.home() / ".cache/advent2026/yellow_tripdata_2025-06.parquet"
-TLC_URL = "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2025-06.parquet"
+REPLAY_MONTH = "2025-07"  # 25_features.pyのreplay_monthと同じ月
+TLC_CACHE = Path.home() / f".cache/advent2026/yellow_tripdata_{REPLAY_MONTH}.parquet"
+TLC_URL = f"https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_{REPLAY_MONTH}.parquet"
 
 
 def utcnow() -> str:
@@ -373,7 +374,7 @@ def main() -> None:
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("replay")
     r.add_argument("--bucket", required=True)
-    r.add_argument("--start", required=True, help="例: 2025-06-03T14:00:00")
+    r.add_argument("--start", required=True, help="例: 2025-07-01T00:00:00")
     r.add_argument("--hours", type=int, default=1)
     r.add_argument("--interval", type=int, default=600, help="ファイルのあいだの秒数")
     sub.add_parser("runs")

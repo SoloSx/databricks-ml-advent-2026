@@ -4,7 +4,7 @@ from datetime import timedelta, timezone
 
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 dbutils.widgets.text("job_run_id", "manual")
-dbutils.widgets.text("replay_month", "2025-06")
+dbutils.widgets.text("replay_month", "2025-07")
 RUN_ID = dbutils.widgets.get("job_run_id")
 REPLAY_MONTH = dbutils.widgets.get("replay_month")
 LANDING_TABLE = "advent2026.raw.trips_landing"
