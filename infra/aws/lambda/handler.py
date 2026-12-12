@@ -148,7 +148,7 @@ def _token(timing: dict, remaining_s: float, force: bool = False) -> str:
 
 
 def _as_float(p) -> float:
-    # TODO(確認): DemandModelの予測がエンドポイントでどの形になるか(数値の配列を想定。辞書なら最初の値を使う)
+    # 検証では、エンドポイントの予測は数値の配列({"predictions": [291.28...]})だった。辞書なら最初の値を使う
     if isinstance(p, dict):
         p = next(iter(p.values()))
     return float(p)

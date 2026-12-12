@@ -51,7 +51,11 @@ def utcnow() -> str:
 def append_csv(name: str, rows: list[dict]) -> None:
     REPORTS.mkdir(exist_ok=True)
     path = REPORTS / name
-    pd.DataFrame(rows).to_csv(path, mode="a", header=not path.exists(), index=False)
+    df = pd.DataFrame(rows)
+    if path.exists():
+        # 回ごとに列が違う(timing_msの項目は呼び出しで変わる)ので、追記ではなく読み直して列をそろえる
+        df = pd.concat([pd.read_csv(path), df], ignore_index=True)
+    df.to_csv(path, index=False)
 
 
 def safe_json(r: requests.Response) -> dict:
@@ -310,7 +314,7 @@ def cmd_errors(args) -> None:
             "case": name, "status": r.status_code, "code": err.get("code"),
             "message": err.get("message") or body.get("message"), "details": json.dumps(err.get("details")),
             "request_id": body.get("request_id"),
-            "apigw_requestid": r.headers.get("apigw-requestid"),  # TODO(確認): HTTP APIがリクエストIDを返すヘッダー名
+            "apigw_requestid": r.headers.get("apigw-requestid"),  # HTTP APIはリクエストIDをこのヘッダーで返す(署名のない403にも付いた)
         })
         print(rows[-1])
     append_csv("25_errors.csv", rows)

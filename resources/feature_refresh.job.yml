@@ -38,6 +38,8 @@ targets:
               spec:
                 environment_version: "6"
                 dependencies:
+                  # 14_publish_onlineが読み込むtaxi_demand.featuresのため(14日目と同じ版の指定)
+                  - databricks-feature-engineering>=0.18.0
                   - databricks-sdk>=0.171.0  # 14_publish_onlineのlist_materialized_featuresのため(14日目と同じ)
           tasks:
             - task_key: ingest

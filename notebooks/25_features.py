@@ -34,8 +34,7 @@ values = {
 
 if new:
     version_before = spark.sql(f"DESCRIBE HISTORY {DEMAND_TABLE} LIMIT 1").first().version
-    # TLCの時刻がTIMESTAMP_NTZとして読まれても比べられるよう、TIMESTAMPにそろえる
-    # TODO(確認): Auto LoaderがTLCのParquetの時刻をどの型で推論するか
+    # Auto LoaderはTLCのParquetの時刻をTIMESTAMP_NTZとして推論した(検証1)。source_hourと比べられるよう、TIMESTAMPにそろえる
     spark.sql(f"""
       MERGE INTO {DEMAND_TABLE} AS t
       USING (
@@ -71,7 +70,7 @@ if new:
         .first()
     )
     if commit is not None:
-        m = commit.operationMetrics or {}  # TODO(確認): MERGEのoperationMetricsのキー名(14日目と同じ)
+        m = commit.operationMetrics or {}  # キー名は14日目と同じ。新しい1時間の263行はnumTargetRowsInsertedに入った
         values["source_commit_ts"] = commit.timestamp.replace(tzinfo=timezone.utc).isoformat()
         values["rows_changed"] = int(m.get("numTargetRowsInserted", "0")) + int(m.get("numTargetRowsUpdated", "0"))
 

@@ -6,7 +6,7 @@ from pyspark.sql import functions as F
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 dbutils.widgets.text("landing_url", "s3://<prefix>-advent2026-landing/trips/")
 dbutils.widgets.text("job_run_id", "manual")
-# TODO(確認): {{job.trigger.file_arrival.location}}の値の形(s3://と末尾の/の有無)
+# ジョブからは{{job.trigger.file_arrival.location}}が渡る。検証ではトリガーのURLと同じ形(s3://で始まり、末尾が/)だった
 LANDING_URL = dbutils.widgets.get("landing_url")
 RUN_ID = dbutils.widgets.get("job_run_id")
 CHECKPOINT = "/Volumes/advent2026/raw/landing/_checkpoints/trips_landing"  # 見張る場所の外に置く

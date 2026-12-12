@@ -9,7 +9,7 @@ import json
 
 import boto3
 from databricks.sdk import WorkspaceClient
-from databricks.sdk.service import catalog, serving
+from databricks.sdk.service import catalog, iam, serving
 
 REGION = "ap-northeast-1"
 CREDENTIAL_NAME = "advent2026_landing_cred"
@@ -48,7 +48,16 @@ def cmd_validate(w: WorkspaceClient, args) -> None:
 
 def cmd_sp(w: WorkspaceClient, args) -> None:
     sp = find_sp(w) or w.service_principals_v2.create(display_name=SP_NAME, active=True)
-    print("id:", sp.id, "application_id:", sp.application_id)
+    # APIで作ったサービスプリンシパルにはエンタイトルメントが付かない。
+    # workspace-accessがないと、/invocationsが403になった(検証2)
+    w.service_principals_v2.patch(
+        sp.id,
+        operations=[iam.Patch(op=iam.PatchOp.ADD, path="entitlements", value=[{"value": "workspace-access"}])],
+        schemas=[iam.PatchSchema.URN_IETF_PARAMS_SCIM_API_MESSAGES_2_0_PATCH_OP],
+    )
+    sp = w.service_principals_v2.get(sp.id)
+    print("id:", sp.id, "application_id:", sp.application_id,
+          "entitlements:", [e.value for e in sp.entitlements or []])
 
 
 def cmd_secret(w: WorkspaceClient, args) -> None:
