@@ -52,7 +52,7 @@ targets:
       jobs:
         demand_pipeline:
           run_as:
-            # TODO(確認): サービスプリンシパルのuserNameがアプリケーションIDになるか
+            # サービスプリンシパルのuserNameはアプリケーションIDになる(検証3)
             service_principal_name: ${workspace.current_user.userName}
       pipelines:
         ops_ingest:
