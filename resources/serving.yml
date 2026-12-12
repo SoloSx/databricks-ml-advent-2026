@@ -1,0 +1,30 @@
+# エンドポイントはprodにだけ置く。devに作るとエンドポイントと推論テーブルが増えるため
+targets:
+  prod:
+    resources:
+      model_serving_endpoints:
+        demand:
+          name: advent2026-demand
+          config:
+            served_entities:
+              - name: demand-xgb-${var.champion_version}
+                entity_name: advent2026.ml.demand_xgb
+                entity_version: ${var.champion_version}
+                workload_size: Small
+                scale_to_zero_enabled: true
+                environment_vars:
+                  ENABLE_FEATURE_TRACING: "true"  # 12日目で設定した値
+          # TODO(確認): リファレンスではai_gatewayは外部モデルとプロビジョンドスループットのエンドポイントだけが対象
+          ai_gateway:
+            inference_table_config:
+              catalog_name: advent2026
+              schema_name: ml
+              table_name_prefix: demand_endpoint
+              enabled: true
+          tags:
+            - key: project
+              value: advent2026
+            - key: day
+              value: "12"
+          lifecycle:
+            prevent_destroy: true

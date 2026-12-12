@@ -1,0 +1,69 @@
+name: bundle-prod
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 実行する操作
+        type: choice
+        options: [plan, bind, deploy, run-source-info, run-all]
+        default: plan
+
+permissions:
+  id-token: write  # OIDCのトークンの取得に必要
+  contents: read
+
+concurrency: advent2026-prod  # prodへの操作を同時に1つにする
+
+jobs:
+  prod:
+    runs-on: ubuntu-latest
+    # 環境(environment)は使わない。subjectはmainのref(push、手動の実行)とpull_requestで照合される
+    defaults:
+      run:
+        # 既定のbash -eではパイプの途中の失敗が無視され、認証のエラーをjqに渡しても次に進むため
+        shell: bash
+    env:
+      DATABRICKS_AUTH_TYPE: github-oidc
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ vars.DEPLOY_SP_CLIENT_ID }}  # advent2026-deploy-spのアプリケーションID
+      DATABRICKS_BUNDLE_TARGET: prod
+      BUNDLE_VAR_usage_policy_id: ${{ vars.USAGE_POLICY_ID }}
+      BUNDLE_VAR_git_sha: ${{ github.sha }}
+      ACTION: ${{ github.event_name == 'workflow_dispatch' && inputs.action || (github.event_name == 'push' && 'deploy' || 'plan') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@v1.30.0  # 手元と同じ版
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install databricks-sdk==0.171.0
+      - name: Show identity
+        run: |
+          databricks --version
+          databricks current-user me -o json | jq '{userName, displayName}'
+      - name: Resolve champion version
+        # 代入を分けて、解決に失敗したらここでジョブを止める(echoの中の$(...)では失敗が無視される)
+        run: |
+          version=$(PYTHONPATH=src python -m taxi_demand.bundle_ops champion-version)
+          echo "BUNDLE_VAR_champion_version=${version}" >> "$GITHUB_ENV"
+      - name: Bind existing resources
+        if: env.ACTION == 'bind' && github.ref == 'refs/heads/main'
+        run: PYTHONPATH=src python -m taxi_demand.bundle_ops bind
+      - name: Plan
+        # PRはマージ用のrefをチェックアウトするので、ブランチの検査(git.branch)を--forceで外す
+        run: databricks bundle plan ${{ github.event_name == 'pull_request' && '--force' || '' }}
+      - name: Deploy
+        # bindが済むまでは、リポジトリの変数PROD_DEPLOY_ENABLEDをtrueにしない
+        if: env.ACTION == 'deploy' && github.ref == 'refs/heads/main' && vars.PROD_DEPLOY_ENABLED == 'true'
+        run: time databricks bundle deploy
+      - name: Run source_info
+        if: env.ACTION == 'run-source-info' && github.ref == 'refs/heads/main'
+        run: databricks bundle run demand_pipeline --only source_info
+      - name: Run all tasks
+        if: env.ACTION == 'run-all' && github.ref == 'refs/heads/main'
+        run: databricks bundle run demand_pipeline

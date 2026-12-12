@@ -1,0 +1,148 @@
+resources:
+  jobs:
+    demand_pipeline:
+      name: advent2026-demand-pipeline
+      max_concurrent_runs: 1  # devのモードでも1のまま
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED
+      timeout_seconds: 10800
+      # CLI 1.30.0のスキーマでは、usage_policy_idはPrivate Preview、budget_policy_idはPublic Preview
+      budget_policy_id: ${var.usage_policy_id}
+      tags:
+        project: advent2026
+        day: "14"
+      schedule:
+        quartz_cron_expression: "0 5 * * * ?"  # UTCで毎時5分
+        timezone_id: UTC
+        pause_status: PAUSED
+      parameters:
+        - name: as_of_override
+          default: ""
+        - name: replay_start
+          default: "2025-06-01 00:00:00"
+        - name: train_start
+          default: "2025-01-08 00:00:00"
+        - name: eval_hours
+          default: "168"
+        - name: min_mae_improvement
+          default: "0"
+        - name: online_wait_minutes
+          default: "45"
+        - name: fail_task
+          default: ""
+        - name: repo_root  # 24日目で追加。_bootstrapがsrcを探す場所
+          default: ${workspace.file_path}
+        - name: deployed_commit  # 24日目で追加。デプロイしたコミット
+          default: ${var.git_sha}
+      environments:
+        - environment_key: demand_ml
+          spec:
+            environment_version: "6"
+            dependencies:
+              - databricks-feature-engineering>=0.18.0
+              - mlflow>=3.0
+              - xgboost==3.4.1  # 既存のジョブと同じ版
+              - databricks-sdk>=0.171.0
+      tasks:
+        - task_key: ingest
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.ops_ingest.id}
+
+        - task_key: transform
+          depends_on:
+            - task_key: ingest
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.demand_sdp.id}
+
+        - task_key: features
+          depends_on:
+            - task_key: transform
+          environment_key: demand_ml
+          notebook_task:
+            notebook_path: ../notebooks/14_features.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              trigger_time: "{{job.trigger.time.iso_datetime}}"
+
+        - task_key: train
+          depends_on:
+            - task_key: features
+          environment_key: demand_ml
+          max_retries: 0
+          disable_auto_optimization: true
+          notebook_task:
+            notebook_path: ../notebooks/14_train.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              as_of: "{{tasks.features.values.as_of}}"
+              trigger_type: "{{job.trigger.type}}"
+
+        - task_key: evaluate
+          depends_on:
+            - task_key: train
+          environment_key: demand_ml
+          notebook_task:
+            notebook_path: ../notebooks/14_evaluate.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              as_of: "{{tasks.train.values.as_of}}"
+              challenger_version: "{{tasks.train.values.challenger_version}}"
+              train_run_id: "{{tasks.train.values.train_run_id}}"
+
+        - task_key: is_better_check
+          depends_on:
+            - task_key: evaluate
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.evaluate.values.is_better}}"
+            right: "true"
+
+        - task_key: promote
+          depends_on:
+            - task_key: is_better_check
+              outcome: "true"
+          environment_key: demand_ml
+          notebook_task:
+            notebook_path: ../notebooks/14_promote.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              champion_version: "{{tasks.evaluate.values.champion_version}}"
+              challenger_version: "{{tasks.evaluate.values.challenger_version}}"
+
+        # promoteが除外されても動くよう、毎回動くevaluateにも依存させる(14日目)
+        - task_key: batch_predict
+          depends_on:
+            - task_key: evaluate
+            - task_key: promote
+          run_if: NONE_FAILED
+          environment_key: demand_ml
+          max_retries: 0
+          disable_auto_optimization: true
+          notebook_task:
+            notebook_path: ../notebooks/14_batch_predict.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              as_of: "{{tasks.evaluate.values.as_of}}"
+              repair_count: "{{job.repair_count}}"
+
+        - task_key: publish_online
+          depends_on:
+            - task_key: features
+          environment_key: demand_ml
+          timeout_seconds: 3600
+          notebook_task:
+            notebook_path: ../notebooks/14_publish_online.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              source_commit_ts: "{{tasks.features.values.source_commit_ts}}"
+              rows_changed: "{{tasks.features.values.rows_changed}}"
+
+        # 21日目で足したタスク。依存先がないので、--onlyでこれだけを動かせる
+        - task_key: source_info
+          environment_key: demand_ml
+          max_retries: 0
+          notebook_task:
+            notebook_path: ../notebooks/21_source_info.py
+            base_parameters:
+              job_run_id: "{{job.run_id}}"

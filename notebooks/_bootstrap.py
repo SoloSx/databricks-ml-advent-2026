@@ -1,5 +1,5 @@
 # Databricks notebook source
-# 各ノートブックの先頭から %run ./_bootstrap で読み込む(21日目)
+# 各ノートブックの先頭から %run ./_bootstrap で読み込む(21日目。24日目でジョブのパラメータrepo_rootを足した)
 import os
 import sys
 from pathlib import Path
@@ -7,9 +7,18 @@ from pathlib import Path
 MARKER = "src/taxi_demand/__init__.py"
 
 
+def _param_root() -> list[tuple[str, str]]:
+    """ジョブのパラメータrepo_root。バンドルが${workspace.file_path}を入れる。手で実行したときは空。"""
+    try:
+        value = dbutils.widgets.get("repo_root").strip()  # noqa: F821
+    except Exception:  # ウィジェットがないとき
+        return []
+    return [("param", value)] if value else []
+
+
 def find_repo_root() -> tuple[str, str]:
-    """作業ディレクトリとsys.pathの各要素から親へたどり、MARKERがあるディレクトリと、見つけた方法を返す。"""
-    candidates = [("cwd", os.getcwd())] + [("sys.path", p) for p in sys.path if p]
+    """パラメータ、作業ディレクトリ、sys.pathの各要素から親へたどり、MARKERがあるディレクトリと、見つけた方法を返す。"""
+    candidates = _param_root() + [("cwd", os.getcwd())] + [("sys.path", p) for p in sys.path if p]
     for how, start in candidates:
         start_path = Path(start)
         for d in (start_path, *start_path.parents):

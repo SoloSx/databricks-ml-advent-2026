@@ -1,0 +1,58 @@
+resources:
+  pipelines:
+    ops_ingest:
+      name: advent2026-ops-ingest
+      # ドキュメントではingestion_definitionとcatalog、schemaは併用できないが、8日目はSDKで両方を指定して作った。
+      # validateは警告なしで通り、bundle generateもこの形で出した(検証1)
+      # TODO(確認): bindのあとのplanで差分が出ないか(本番の設定にはsource_type: FOREIGN_CATALOGもある)
+      catalog: advent2026
+      schema: ${var.raw_schema}
+      serverless: true
+      tags:
+        project: advent2026
+        day: "08"
+      ingestion_definition:
+        ingest_from_uc_foreign_catalog: true  # 作成後は変えられない
+        objects:
+          - table:
+              source_catalog: advent2026_ops  # 7日目の外部カタログ
+              source_schema: public
+              source_table: trips_live
+              destination_catalog: advent2026
+              destination_schema: ${var.raw_schema}
+              destination_table: trips_live
+              table_configuration:
+                primary_keys: [trip_id]
+                scd_type: SCD_TYPE_1
+                query_based_connector_config:
+                  cursor_columns: [updated_at]
+                  deletion_condition: deleted_at IS NOT NULL
+                  # 8日目の「リソースを削除する」で残した86400秒(24時間)
+                  # TODO(確認): 8日目で、作成後のpipelines.updateでこの値を変えられたか(8日目の検証しだいで実際の値が変わる)
+                  hard_deletion_sync_min_interval_in_seconds: 86400
+
+    demand_sdp:
+      name: advent2026-demand-sdp
+      catalog: advent2026
+      schema: ${var.sdp_schema}
+      serverless: true
+      edition: ADVANCED
+      channel: CURRENT
+      # 相対パスは、デプロイ先の${workspace.file_path}/pipelinesに変換される(検証2のvalidateで確認)
+      root_path: ../pipelines
+      libraries:
+        - glob:
+            include: ../pipelines/demand_sdp.py
+      configuration:
+        spark.sql.session.timeZone: UTC
+        advent2026.repo_root: ${workspace.file_path}
+        # 入力はdevでも本番のテーブルを読む。書き込み先だけをschemaで変える
+        advent2026.history_table: advent2026.raw.yellow_trips
+        advent2026.live_table: advent2026.raw.trips_live
+        advent2026.zones_table: advent2026.raw.taxi_zones
+        advent2026.live_start_month: "2025-06"
+      # 9日目と同じくbudget_policy_id。CLI 1.30.0のスキーマでは、usage_policy_idはPrivate Preview、budget_policy_idはPublic Preview
+      budget_policy_id: ${var.usage_policy_id}
+      tags:
+        project: advent2026
+        day: "09"
