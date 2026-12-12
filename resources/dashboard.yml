@@ -12,5 +12,5 @@ targets:
       dashboards:
         demand_monitor:
           # planでは/Workspace/Shared/advent2026に変換された。本番のダッシュボードのparent_pathは/Shared/advent2026
-          # TODO(確認): bindのあとのplanで差分が出ないか
+          # bindのあとのplanで差分は出なかった(検証3)
           parent_path: /Shared/advent2026

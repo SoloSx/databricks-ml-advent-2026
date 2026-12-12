@@ -75,7 +75,7 @@ def champion_version(w: WorkspaceClient) -> str:
 def bind(w: WorkspaceClient) -> None:
     """既存のリソースをキーに結び付ける。ターゲットは環境変数DATABRICKS_BUNDLE_TARGETで決まる。"""
     for key, (object_type, object_id) in find_ids(w).items():
-        # TODO(確認): エンドポイントはGETのAPIが名前で引くので名前、ダッシュボードはdashboard_idを渡す形でよいか
+        # エンドポイントは名前、ダッシュボードはdashboard_idで通った(検証3)
         resource_id = ENDPOINT_NAME if object_type == "serving-endpoints" else object_id
         print("bind", key, resource_id, flush=True)
         subprocess.run(["databricks", "bundle", "deployment", "bind", key, resource_id, "--auto-approve"], check=True)
