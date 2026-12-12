@@ -18,10 +18,13 @@ ENDPOINT_NAME = "advent2026-demand"
 DASHBOARD_NAME = "advent2026 需要予測モニタ"
 WAREHOUSE_NAME = "advent2026-wh"
 EXPERIMENT_PATH = "/Shared/advent2026/demand-forecast"
+# オンラインストアの同期テーブルの同期のパイプライン(11日目)。バンドルの外で、実体化した人の所有で作られる
+SYNCED_PIPELINE_PREFIX = "Synced table: advent2026.features."
 UC_GRANTS = [
     # 検証の環境なので、カタログ全体に付ける。ALL PRIVILEGESにMANAGEは含まれない
     "GRANT ALL PRIVILEGES ON CATALOG advent2026 TO `{sp}`",
-    # 7日目の外部カタログ。接続advent2026_ops_pgの権限(USE CONNECTION)が要るかは、パイプラインの更新を流していないので確かめていない
+    # 7日目の外部カタログ。接続advent2026_ops_pgのUSE CONNECTIONは付けていないが、
+    # サービスプリンシパルで動いたパイプラインadvent2026-ops-ingestの更新は完了した(検証4)
     "GRANT USE CATALOG, USE SCHEMA, SELECT ON CATALOG advent2026_ops TO `{sp}`",
 ]
 
@@ -45,7 +48,8 @@ def find_ids(w: WorkspaceClient) -> dict[str, tuple[str, str]]:
 
 
 def grant(w: WorkspaceClient, sp: str) -> None:
-    """既存のリソースと実験にCAN_MANAGE、ウェアハウスにCAN_USE、Unity Catalogの権限を付け、モデルの所有者を移す。"""
+    """既存のリソースと実験にCAN_MANAGE、同期のパイプラインにCAN_VIEW、ウェアハウスにCAN_USE、
+    Unity Catalogの権限を付け、モデルの所有者を移す。"""
 
     def acl(level: iam.PermissionLevel) -> list[iam.AccessControlRequest]:
         return [iam.AccessControlRequest(service_principal_name=sp, permission_level=level)]
@@ -53,6 +57,11 @@ def grant(w: WorkspaceClient, sp: str) -> None:
     for key, (object_type, object_id) in find_ids(w).items():
         w.permissions.update(object_type, object_id, access_control_list=acl(iam.PermissionLevel.CAN_MANAGE))
         print("CAN_MANAGE", key, object_type, object_id)
+    # publish_onlineが同期テーブルの状態を読むには、同期のパイプラインの閲覧の権限が要る(つまずき4)
+    # オンラインストアを作り直すとパイプラインも新しく作られるので、そのあとでgrantを流し直す。見つからなければ何もしない
+    for p in w.pipelines.list_pipelines(filter=f"name LIKE '{SYNCED_PIPELINE_PREFIX}%'"):
+        w.permissions.update("pipelines", p.pipeline_id, access_control_list=acl(iam.PermissionLevel.CAN_VIEW))
+        print("CAN_VIEW", p.name, p.pipeline_id)
     experiment = w.experiments.get_by_name(EXPERIMENT_PATH).experiment
     w.permissions.update(
         "experiments", experiment.experiment_id, access_control_list=acl(iam.PermissionLevel.CAN_MANAGE)
