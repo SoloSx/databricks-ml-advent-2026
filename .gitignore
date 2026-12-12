@@ -11,3 +11,7 @@ __pycache__/
 # 24日目: bundle generateの出力と、CLIがバンドルのルートに作るディレクトリ
 .generated/
 .databricks/
+# 25日目: Terraformの変数の値(ワークスペースのURL、外部ID)、関数のzip、保存したplan
+infra/aws/terraform.tfvars
+infra/aws/build/
+infra/aws/tfplan
