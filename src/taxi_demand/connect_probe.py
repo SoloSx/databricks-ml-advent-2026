@@ -120,7 +120,7 @@ def check_mlflow_search(spark):
     """2日目の実験を読むだけで、runは作らない。"""
     import mlflow
 
-    mlflow.set_tracking_uri("databricks")  # TODO(確認): DEFAULTのプロファイルの認証が使われるか
+    mlflow.set_tracking_uri("databricks")  # 手元からも、この設定で実験を読めた(22日目)
     experiments = mlflow.search_experiments(filter_string="name = '/Shared/advent2026/demand-forecast'")
     return [e.experiment_id for e in experiments]
 
