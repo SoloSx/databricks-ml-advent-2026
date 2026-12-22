@@ -21,7 +21,7 @@
       "console": "integratedTerminal"
     },
     {
-      // TODO(確認): purposeにdebug-testを付けた構成でも"databricks": trueが効くか
+      // Testingパネルのデバッグで使う。purposeを付けた構成でも"databricks": trueが効いた(検証3)
       "name": "Debug Tests (Databricks Connect)",
       "type": "debugpy",
       "databricks": true,
